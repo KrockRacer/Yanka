@@ -69,6 +69,8 @@ export default function ChatPage() {
   const stickRef = useRef(true)
   const [showJump, setShowJump] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
+  const requestIdRef = useRef(0)
+  const activeChatIdRef = useRef<string | null>(activeChat.id)
   const lastRequestRef = useRef<ChatRequestSnapshot | null>(null)
   const justCreatedRef = useRef<string | null>(null)
   const activeChatRef = useRef(activeChat)
@@ -82,6 +84,10 @@ export default function ChatPage() {
     getConversationRef.current = getConversation
   }, [getConversation])
 
+  function isCurrentRequest(requestId: number, chatId: string): boolean {
+    return requestIdRef.current === requestId && activeChatIdRef.current === chatId
+  }
+
   const errorMessage = error && (error.kind === 'server' && error.detail
     ? error.detail
     : error.kind === 'api'
@@ -93,11 +99,14 @@ export default function ChatPage() {
   useEffect(() => {
     if (id && justCreatedRef.current === id) {
       justCreatedRef.current = null
+      activeChatIdRef.current = id
       setLoadingChat(false)
       setNotFound(false)
       return
     }
 
+    requestIdRef.current += 1
+    activeChatIdRef.current = null
     controllerRef.current?.abort()
     controllerRef.current = null
     setLoading(false)
@@ -110,31 +119,37 @@ export default function ChatPage() {
     setShowJump(false)
 
     if (!id) {
-      setActiveChat(createDraftConversation())
+      const draft = createDraftConversation()
+      activeChatIdRef.current = draft.id
+      setActiveChat(draft)
       setLoadingChat(false)
       setNotFound(false)
       return
     }
 
     let cancelled = false
+    const loadRequestId = requestIdRef.current
     setLoadingChat(true)
     setNotFound(false)
 
     void getConversationRef.current(id)
       .then((conversation) => {
-        if (cancelled) return
+        if (cancelled || requestIdRef.current !== loadRequestId) return
 
         if (!conversation) {
+          activeChatIdRef.current = null
           setNotFound(true)
           setLoadingChat(false)
           return
         }
 
+        activeChatIdRef.current = conversation.id
         setActiveChat(conversation)
         setLoadingChat(false)
       })
       .catch(() => {
-        if (cancelled) return
+        if (cancelled || requestIdRef.current !== loadRequestId) return
+        activeChatIdRef.current = null
         setNotFound(true)
         setLoadingChat(false)
       })
@@ -145,6 +160,8 @@ export default function ChatPage() {
   }, [id])
 
   useEffect(() => () => {
+    requestIdRef.current += 1
+    activeChatIdRef.current = null
     controllerRef.current?.abort()
   }, [])
 
@@ -183,8 +200,11 @@ export default function ChatPage() {
   async function requestAnswer(snapshot: ChatRequestSnapshot) {
     const { text, previousMessages, baseChat } = snapshot
     const baseMessages = baseChat.messages
-    const chat = baseChat
+    const chatId = baseChat.id
+    const requestId = ++requestIdRef.current
+    const isCurrent = () => isCurrentRequest(requestId, chatId)
 
+    activeChatIdRef.current = chatId
     setActiveChat({
       ...baseChat,
       messages: [...baseMessages, { role: 'assistant', content: '' }],
@@ -198,6 +218,8 @@ export default function ChatPage() {
     } catch {
       // The conversation still works in memory when persistence is unavailable.
     }
+
+    if (!isCurrent()) return
 
     const controller = new AbortController()
     controllerRef.current = controller
@@ -239,7 +261,7 @@ export default function ChatPage() {
 
     function updateAssistantMessage(content: string) {
       setActiveChat((current) => {
-        if (current.id !== chat.id) return current
+        if (!isCurrent() || current.id !== chatId) return current
 
         const messages = [...current.messages]
         const lastIndex = messages.length - 1
@@ -274,7 +296,8 @@ export default function ChatPage() {
             data &&
             typeof data === 'object' &&
             'model' in data &&
-            typeof data.model === 'string'
+            typeof data.model === 'string' &&
+            isCurrent()
           ) {
             setModelName(data.model)
           }
@@ -363,6 +386,8 @@ export default function ChatPage() {
         throw { kind: 'emptyAnswer' } satisfies ChatErrorState
       }
 
+      if (!isCurrent()) return
+
       const finishedChat: Conversation = {
         ...baseChat,
         messages: [...baseMessages, { role: 'assistant', content: answer }],
@@ -379,6 +404,8 @@ export default function ChatPage() {
         // The answer stays visible even when saving fails.
       }
     } catch (reason) {
+      if (!isCurrent()) return
+
       let chatError: ChatErrorState
 
       if (isAbortError(reason)) {
@@ -413,7 +440,7 @@ export default function ChatPage() {
       clearTimers()
       if (controllerRef.current === controller) {
         controllerRef.current = null
-        setLoading(false)
+        if (isCurrent()) setLoading(false)
       }
     }
   }
