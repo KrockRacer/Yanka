@@ -1,0 +1,38 @@
+# Secrets
+.env
+.env.local
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and local data
+*.log
+logs/
+*.db
+*.sqlite
+*.sqlite3
+backups/
+
+# Frontend dependencies/build
+node_modules/
+frontend/dist/
+frontend/yanka-dist.zip

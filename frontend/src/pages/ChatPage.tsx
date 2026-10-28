@@ -1,0 +1,536 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import AppTopbar from '../components/AppTopbar'
+import MessageContent from '../components/MessageContent'
+import { useChats } from '../contexts/ChatsContext'
+import { useSettings } from '../contexts/SettingsContext'
+import { getUiText } from '../i18n'
+import { getPageText } from '../i18n.pages'
+import { generateId } from '../lib/ids'
+import { getServerErrorDetail, parseSSEBlock } from '../lib/sse'
+import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
+
+const API_URL = '/api/v1/chat/stream'
+
+function createDraftConversation(): Conversation {
+  const now = Date.now()
+  return {
+    id: generateId(),
+    title: '',
+    messages: [],
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+export default function ChatPage() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const { getConversation, saveConversation } = useChats()
+  const { settings, effectiveDark } = useSettings()
+  const t = getUiText(settings.language)
+  const pageText = getPageText(settings.language)
+
+  const [activeChat, setActiveChat] = useState<Conversation>(createDraftConversation)
+  const [loadingChat, setLoadingChat] = useState(Boolean(id))
+  const [notFound, setNotFound] = useState(false)
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<ChatErrorState | null>(null)
+  const [modelName, setModelName] = useState<string | null>(null)
+
+  const conversationRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
+  const [showJump, setShowJump] = useState(false)
+  const controllerRef = useRef<AbortController | null>(null)
+  const justCreatedRef = useRef<string | null>(null)
+  const activeChatRef = useRef(activeChat)
+  const getConversationRef = useRef(getConversation)
+
+  useEffect(() => {
+    activeChatRef.current = activeChat
+  }, [activeChat])
+
+  useEffect(() => {
+    getConversationRef.current = getConversation
+  }, [getConversation])
+
+  const errorMessage = error && (error.kind === 'server' && error.detail
+    ? error.detail
+    : error.kind === 'api'
+      ? t.apiError.replace('{status}', String(error.status)).replace('{detail}', error.detail ?? '')
+      : t[error.kind === 'server' ? 'serverFallback' : error.kind])
+
+  useEffect(() => {
+    if (id && justCreatedRef.current === id) {
+      justCreatedRef.current = null
+      setLoadingChat(false)
+      setNotFound(false)
+      return
+    }
+
+    controllerRef.current?.abort()
+    controllerRef.current = null
+    setLoading(false)
+    setError(null)
+    setModelName(null)
+    setInput('')
+    stickRef.current = true
+    setShowJump(false)
+
+    if (!id) {
+      setActiveChat(createDraftConversation())
+      setLoadingChat(false)
+      setNotFound(false)
+      return
+    }
+
+    let cancelled = false
+    setLoadingChat(true)
+    setNotFound(false)
+
+    void getConversationRef.current(id)
+      .then((conversation) => {
+        if (cancelled) return
+
+        if (!conversation) {
+          setNotFound(true)
+          setLoadingChat(false)
+          return
+        }
+
+        setActiveChat(conversation)
+        setLoadingChat(false)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setNotFound(true)
+        setLoadingChat(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  useEffect(() => () => {
+    controllerRef.current?.abort()
+  }, [])
+
+  // Автопрокрутка только если человек и так внизу. Если он пролистал вверх
+  // во время генерации, чат его не дёргает, а появляется кнопка «вниз».
+  useEffect(() => {
+    const element = conversationRef.current
+    if (!element || !stickRef.current) return
+    element.scrollTo({
+      top: element.scrollHeight,
+      behavior: (loading ? 'instant' : 'smooth') as ScrollBehavior,
+    })
+  }, [activeChat, loading])
+
+  function handleConversationScroll() {
+    const element = conversationRef.current
+    if (!element) return
+    const distance = element.scrollHeight - element.scrollTop - element.clientHeight
+    stickRef.current = distance < 120
+    setShowJump(distance > 240)
+  }
+
+  function scrollToBottom() {
+    const element = conversationRef.current
+    if (!element) return
+    stickRef.current = true
+    element.scrollTo({
+      top: element.scrollHeight,
+      behavior: (loading ? 'instant' : 'smooth') as ScrollBehavior,
+    })
+  }
+
+  const jumpLabel =
+    settings.language === 'ru' ? 'Вниз' : settings.language === 'en' ? 'Scroll to bottom' : 'Уніз'
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = input.trim()
+    const chat = activeChatRef.current
+
+    if (!text || loading || !chat || notFound) return
+    stickRef.current = true
+
+    const previousMessages = chat.messages.slice(-20)
+    const firstUserMessage = chat.messages.find((message) => message.role === 'user')
+    const title = firstUserMessage
+      ? chat.title
+      : text.length > 32
+        ? `${text.slice(0, 32)}…`
+        : text
+    const baseMessages: Message[] = [...chat.messages, { role: 'user', content: text }]
+    const now = Date.now()
+    const baseChat: Conversation = {
+      ...chat,
+      title,
+      messages: baseMessages,
+      updatedAt: now,
+    }
+
+    setActiveChat({
+      ...baseChat,
+      messages: [...baseMessages, { role: 'assistant', content: '' }],
+    })
+    setInput('')
+    setError(null)
+    setLoading(true)
+    setModelName(null)
+
+    if (!id) {
+      justCreatedRef.current = chat.id
+      navigate(`/chat/${chat.id}`, { replace: true })
+    }
+
+    try {
+      await saveConversation(baseChat)
+    } catch {
+      // The conversation still works in memory when persistence is unavailable.
+    }
+
+    const controller = new AbortController()
+    controllerRef.current = controller
+    let answer = ''
+    let receivedDoneEvent = false
+
+    function updateAssistantMessage(content: string) {
+      setActiveChat((current) => {
+        if (current.id !== chat.id) return current
+
+        const messages = [...current.messages]
+        const lastIndex = messages.length - 1
+
+        if (messages[lastIndex]?.role === 'assistant') {
+          messages[lastIndex] = { ...messages[lastIndex], content }
+        }
+
+        return { ...current, messages, updatedAt: Date.now() }
+      })
+    }
+
+    function handleSSEEvent(sseEvent: SSEEvent) {
+      const data = sseEvent.data
+
+      switch (sseEvent.event) {
+        case 'token':
+          if (
+            data &&
+            typeof data === 'object' &&
+            'text' in data &&
+            typeof data.text === 'string'
+          ) {
+            answer += data.text
+            updateAssistantMessage(answer)
+          }
+          break
+
+        case 'model':
+          if (
+            data &&
+            typeof data === 'object' &&
+            'model' in data &&
+            typeof data.model === 'string'
+          ) {
+            setModelName(data.model)
+          }
+          break
+
+        case 'done':
+          receivedDoneEvent = true
+          break
+
+        case 'error': {
+          const detail = getServerErrorDetail(data)
+          throw detail
+            ? { kind: 'server', detail } satisfies ChatErrorState
+            : { kind: 'serverFallback' } satisfies ChatErrorState
+        }
+      }
+    }
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          message: text,
+          history: previousMessages,
+        }),
+      })
+
+      if (!response.ok) {
+        const detail = await response.text()
+        throw {
+          kind: 'api',
+          status: response.status,
+          detail,
+        } satisfies ChatErrorState
+      }
+
+      if (!response.body) {
+        throw { kind: 'noStream' } satisfies ChatErrorState
+      }
+
+      const contentType = response.headers.get('content-type') ?? ''
+      if (!contentType.includes('text/event-stream')) {
+        throw { kind: 'badFormat' } satisfies ChatErrorState
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { value, done } = await reader.read()
+        buffer += decoder.decode(value, { stream: !done })
+        buffer = buffer.replace(/\r\n/g, '\n')
+
+        let separatorIndex = buffer.indexOf('\n\n')
+        while (separatorIndex !== -1) {
+          const block = buffer.slice(0, separatorIndex)
+          buffer = buffer.slice(separatorIndex + 2)
+          const parsedEvent = parseSSEBlock(block)
+          if (parsedEvent) handleSSEEvent(parsedEvent)
+          separatorIndex = buffer.indexOf('\n\n')
+        }
+
+        if (done) break
+      }
+
+      if (buffer.trim()) {
+        const finalEvent = parseSSEBlock(buffer)
+        if (finalEvent) handleSSEEvent(finalEvent)
+      }
+
+      if (!receivedDoneEvent) {
+        throw { kind: 'streamEnded' } satisfies ChatErrorState
+      }
+
+      if (!answer.trim()) {
+        throw { kind: 'emptyAnswer' } satisfies ChatErrorState
+      }
+
+      const finishedChat: Conversation = {
+        ...baseChat,
+        messages: [...baseMessages, { role: 'assistant', content: answer }],
+        updatedAt: Date.now(),
+      }
+
+      setActiveChat(finishedChat)
+
+      try {
+        await saveConversation(finishedChat)
+      } catch {
+        // The answer stays visible even when saving fails.
+      }
+    } catch (reason) {
+      if (reason instanceof Error && reason.name === 'AbortError') return
+
+      const chatError: ChatErrorState =
+        reason instanceof TypeError
+          ? { kind: 'network' }
+          : reason && typeof reason === 'object' && 'kind' in reason
+            ? reason as ChatErrorState
+            : { kind: 'unknown' }
+
+      setError(chatError)
+
+      const fallbackChat: Conversation = answer.trim()
+        ? {
+            ...baseChat,
+            messages: [...baseMessages, { role: 'assistant', content: answer }],
+            updatedAt: Date.now(),
+          }
+        : baseChat
+
+      setActiveChat(fallbackChat)
+
+      try {
+        await saveConversation(fallbackChat)
+      } catch {
+        // Keep the answer visible even when saving fails.
+      }
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null
+        setLoading(false)
+      }
+    }
+  }
+
+  if (notFound) {
+    return (
+      <>
+        <AppTopbar title={pageText.chatNotFoundTitle} />
+        <div className="chat-not-found">
+          <span aria-hidden="true">◷</span>
+          <h1>{pageText.chatNotFoundTitle}</h1>
+          <p>{pageText.chatNotFoundText}</p>
+          <Link className="button-primary" to="/chat">{pageText.chatNew}</Link>
+        </div>
+      </>
+    )
+  }
+
+  if (loadingChat) {
+    return (
+      <>
+        <AppTopbar modelName={null} />
+        <div className="chat-loading" role="status" aria-live="polite">
+          <img src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'} alt="" />
+          <span>{t.modelPending}</span>
+          <i />
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <AppTopbar modelName={modelName} />
+
+      <div
+        ref={conversationRef}
+        onScroll={handleConversationScroll}
+        className={`conversation ${activeChat.messages.length === 0 ? 'conversation-empty' : ''}`}
+      >
+        {activeChat.messages.length === 0 ? (
+          <div className="welcome">
+            <div className="welcome-symbol" aria-hidden="true" />
+            <p className="eyebrow">{t.welcomeEyebrow}</p>
+            <h1>{t.welcomeTitle}</h1>
+            <p className="welcome-description">{t.welcomeDescription}</p>
+
+            <div className="suggestions">
+              <button onClick={() => setInput(t.suggestLearnPrompt)}>
+                <span>✳</span>
+                <strong>{t.suggestLearn}</strong>
+                <small>{t.suggestLearnDescription}</small>
+              </button>
+              <button onClick={() => setInput(t.suggestCodePrompt)}>
+                <span>⌘</span>
+                <strong>{t.suggestCode}</strong>
+                <small>{t.suggestCodeDescription}</small>
+              </button>
+              <button onClick={() => setInput(t.suggestIdeaPrompt)}>
+                <span>✧</span>
+                <strong>{t.suggestIdea}</strong>
+                <small>{t.suggestIdeaDescription}</small>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="message-list">
+            {activeChat.messages.map((message, index) => (
+              <article className={`message ${message.role}`} key={`${activeChat.id}-${index}`}>
+                {message.role === 'assistant' && (
+                  <div className="message-avatar">
+                    <img
+                      src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'}
+                      alt=""
+                    />
+                  </div>
+                )}
+
+                <div className="message-body">
+                  <div className="message-author">
+                    {message.role === 'user' ? t.user : t.assistant}
+                  </div>
+                  <div
+                    className={`message-content ${
+                      loading && message.role === 'assistant' && index === activeChat.messages.length - 1
+                        ? 'is-streaming'
+                        : ''
+                    }`}
+                  >
+                    {message.content ? (
+                      message.role === 'assistant' ? (
+                        <MessageContent content={message.content} />
+                      ) : (
+                        message.content
+                      )
+                    ) : loading && index === activeChat.messages.length - 1 ? (
+                      <span className="typing">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="composer-area">
+        <button
+          type="button"
+          className={`scroll-down-button ${showJump && activeChat.messages.length > 0 ? 'visible' : ''}`}
+          onClick={scrollToBottom}
+          aria-label={jumpLabel}
+          title={jumpLabel}
+          tabIndex={showJump ? 0 : -1}
+          aria-hidden={!showJump}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12m0 0 5-5m-5 5-5-5" /></svg>
+        </button>
+
+        {errorMessage && (
+          <div className="error-message" role="alert">
+            <span>{errorMessage}</span>
+            <button onClick={() => setError(null)} aria-label={t.closeError}>×</button>
+          </div>
+        )}
+
+        <form className="composer" onSubmit={sendMessage}>
+          <textarea
+            id="chat-message"
+            name="message"
+            aria-label={t.placeholder}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault()
+                event.currentTarget.form?.requestSubmit()
+              }
+            }}
+            placeholder={t.placeholder}
+            rows={1}
+            maxLength={4000}
+            disabled={loading}
+          />
+
+          <div className="composer-footer">
+            <span className="composer-hint">{t.shiftEnter}</span>
+            <button
+              className="send-button"
+              type="submit"
+              disabled={loading || !input.trim()}
+              aria-label={t.send}
+            >
+              {loading ? <span className="send-spinner" /> : '↑'}
+            </button>
+          </div>
+        </form>
+
+        <p className="disclaimer">{t.disclaimer}</p>
+      </div>
+    </>
+  )
+}

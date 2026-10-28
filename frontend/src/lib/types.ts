@@ -1,0 +1,34 @@
+export type MessageRole = 'user' | 'assistant'
+
+export type Message = {
+  role: MessageRole
+  content: string
+}
+
+export type Conversation = {
+  id: string
+  title: string
+  messages: Message[]
+  createdAt: number
+  updatedAt: number
+}
+
+export type SSEEvent = {
+  event: string
+  data: unknown
+}
+
+export type ChatErrorState = {
+  kind:
+    | 'api'
+    | 'noStream'
+    | 'badFormat'
+    | 'streamEnded'
+    | 'emptyAnswer'
+    | 'serverFallback'
+    | 'network'
+    | 'unknown'
+    | 'server'
+  status?: number
+  detail?: string
+}

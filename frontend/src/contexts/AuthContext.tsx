@@ -1,0 +1,265 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  deleteUser,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+  updateProfile,
+  type User,
+} from 'firebase/auth'
+import { doc, setDoc } from 'firebase/firestore'
+import { firebaseAuth, firestore, isFirebaseConfigured } from '../firebase'
+import { deleteUserData } from '../lib/account'
+
+export class FirebaseNotConfiguredError extends Error {
+  code = 'auth/firebase-missing'
+
+  constructor() {
+    super('Firebase is not configured')
+    this.name = 'FirebaseNotConfiguredError'
+  }
+}
+
+type AuthContextValue = {
+  user: User | null
+  displayName: string
+  emailVerified: boolean
+  accountDeleted: boolean
+  loading: boolean
+  configured: boolean
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (email: string, password: string, name: string) => Promise<void>
+  signInWithGoogle: () => Promise<void>
+  resetPassword: (email: string) => Promise<void>
+  signOutUser: () => Promise<void>
+  updateDisplayName: (name: string) => Promise<void>
+  sendVerificationEmail: () => Promise<void>
+  refreshUser: () => Promise<boolean>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  deleteAccount: (password?: string) => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+function getAuthInstance() {
+  if (!firebaseAuth) throw new FirebaseNotConfiguredError()
+  return firebaseAuth
+}
+
+function createAuthError(code: string) {
+  const error = new Error(code) as Error & { code: string }
+  error.code = code
+  return error
+}
+
+function syncProfile(user: User) {
+  if (!firestore) return
+
+  void setDoc(
+    doc(firestore, 'users', user.uid),
+    {
+      displayName: user.displayName ?? '',
+      email: user.email ?? '',
+      photoURL: user.photoURL ?? '',
+      updatedAt: Date.now(),
+    },
+    { merge: true },
+  ).catch(() => undefined)
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
+  const [displayName, setDisplayName] = useState('')
+  const [emailVerified, setEmailVerified] = useState(false)
+  const [accountDeleted, setAccountDeleted] = useState(false)
+  const [loading, setLoading] = useState(Boolean(firebaseAuth))
+
+  useEffect(() => {
+    if (!firebaseAuth) return undefined
+
+    return onAuthStateChanged(firebaseAuth, (nextUser) => {
+      setUser(nextUser)
+      setDisplayName(nextUser?.displayName ?? '')
+      setEmailVerified(nextUser?.emailVerified ?? false)
+      setLoading(false)
+      if (nextUser) {
+        setAccountDeleted(false)
+        syncProfile(nextUser)
+      }
+    })
+  }, [])
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const auth = getAuthInstance()
+    await signInWithEmailAndPassword(auth, email.trim(), password)
+  }, [])
+
+  const signUp = useCallback(async (email: string, password: string, name: string) => {
+    const auth = getAuthInstance()
+    const result = await createUserWithEmailAndPassword(auth, email.trim(), password)
+    const trimmedName = name.trim()
+
+    if (trimmedName) {
+      await updateProfile(result.user, { displayName: trimmedName })
+      setDisplayName(trimmedName)
+      syncProfile(result.user)
+    }
+
+    void sendEmailVerification(result.user).catch(() => undefined)
+  }, [])
+
+  const signInWithGoogle = useCallback(async () => {
+    const auth = getAuthInstance()
+    const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({ prompt: 'select_account' })
+    await signInWithPopup(auth, provider)
+  }, [])
+
+  const resetPassword = useCallback(async (email: string) => {
+    const auth = getAuthInstance()
+    await sendPasswordResetEmail(auth, email.trim())
+  }, [])
+
+  const signOutUser = useCallback(async () => {
+    const auth = getAuthInstance()
+    await signOut(auth)
+    setAccountDeleted(false)
+  }, [])
+
+  const updateDisplayName = useCallback(async (name: string) => {
+    const auth = getAuthInstance()
+    if (!auth.currentUser) throw new FirebaseNotConfiguredError()
+
+    const trimmedName = name.trim()
+    await updateProfile(auth.currentUser, { displayName: trimmedName })
+    setDisplayName(trimmedName)
+    syncProfile(auth.currentUser)
+  }, [])
+
+  const sendVerificationEmail = useCallback(async () => {
+    const auth = getAuthInstance()
+    if (!auth.currentUser) throw new FirebaseNotConfiguredError()
+    await sendEmailVerification(auth.currentUser)
+  }, [])
+
+  const refreshUser = useCallback(async () => {
+    const auth = getAuthInstance()
+    if (!auth.currentUser) return false
+
+    await auth.currentUser.reload()
+    setUser(auth.currentUser)
+    setDisplayName(auth.currentUser.displayName ?? '')
+    setEmailVerified(auth.currentUser.emailVerified)
+    return auth.currentUser.emailVerified
+  }, [])
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    const auth = getAuthInstance()
+    const currentUser = auth.currentUser
+    if (!currentUser || !currentUser.email) throw new FirebaseNotConfiguredError()
+
+    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword)
+    await reauthenticateWithCredential(currentUser, credential)
+    await updatePassword(currentUser, newPassword)
+  }, [])
+
+  const deleteAccount = useCallback(async (password?: string) => {
+    const auth = getAuthInstance()
+    const currentUser = auth.currentUser
+    if (!currentUser) throw new FirebaseNotConfiguredError()
+
+    const hasPassword = currentUser.providerData.some((provider) => provider.providerId === 'password')
+    const hasGoogle = currentUser.providerData.some((provider) => provider.providerId === 'google.com')
+
+    if (hasPassword && password) {
+      if (!currentUser.email) throw createAuthError('auth/missing-password')
+      const credential = EmailAuthProvider.credential(currentUser.email, password)
+      await reauthenticateWithCredential(currentUser, credential)
+    } else if (hasGoogle) {
+      const provider = new GoogleAuthProvider()
+      provider.setCustomParameters({ prompt: 'select_account' })
+      await reauthenticateWithPopup(currentUser, provider)
+    } else if (hasPassword) {
+      throw createAuthError('auth/missing-password')
+    } else {
+      throw createAuthError('auth/operation-not-allowed')
+    }
+
+    await deleteUserData(currentUser.uid)
+
+    setAccountDeleted(true)
+    try {
+      await deleteUser(currentUser)
+    } catch (reason) {
+      setAccountDeleted(false)
+      throw reason
+    }
+
+    setUser(null)
+    setDisplayName('')
+    setEmailVerified(false)
+  }, [])
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      displayName: displayName || user?.displayName || user?.email?.split('@')[0] || '',
+      emailVerified,
+      accountDeleted,
+      loading,
+      configured: isFirebaseConfigured,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      resetPassword,
+      signOutUser,
+      updateDisplayName,
+      sendVerificationEmail,
+      refreshUser,
+      changePassword,
+      deleteAccount,
+    }),
+    [
+      user,
+      displayName,
+      emailVerified,
+      accountDeleted,
+      loading,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      resetPassword,
+      signOutUser,
+      updateDisplayName,
+      sendVerificationEmail,
+      refreshUser,
+      changePassword,
+      deleteAccount,
+    ],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext)
+  if (!context) throw new Error('useAuth must be used inside AuthProvider')
+  return context
+}

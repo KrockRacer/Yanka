@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="be">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Янка AI</title>
+    <link rel="icon" type="image/png" href="/Yanka_logo.png" />
+    <meta name="theme-color" content="#fafaf9" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('yanka.settings.v1');
+          var settings = raw ? JSON.parse(raw) : {};
+          var root = document.documentElement;
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var dark = settings.theme === 'dark' || (settings.theme !== 'light' && prefersDark);
+          var accents = {
+            default: '#171a1f',
+            blue: '#315efb',
+            green: '#00a884',
+            yellow: '#eab308',
+            pink: '#ec4899',
+            orange: '#f97316',
+            purple: '#a855f7',
+            black: '#171a1f'
+          };
+          var custom = typeof settings.customColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(settings.customColor);
+          var accent = settings.accentColor === 'custom' && custom
+            ? settings.customColor
+            : accents[settings.accentColor] || accents.default;
+
+          root.dataset.theme = dark ? 'dark' : 'light';
+          root.dataset.textSize = settings.textSize === 'small' || settings.textSize === 'large'
+            ? settings.textSize
+            : 'medium';
+          root.dataset.animations = String(settings.animations !== false);
+          root.lang = settings.language === 'ru' || settings.language === 'en' ? settings.language : 'be';
+          root.style.setProperty('--accent-color', accent);
+        } catch (error) {
+          document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
