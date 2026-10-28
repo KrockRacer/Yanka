@@ -618,6 +618,9 @@ button:focus-visible, textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 .error-message button { flex: 0 0 auto; border: 0; background: transparent; color: inherit; font-size: 18px; }
+.error-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+.error-message .error-retry { padding: 4px 8px; border: 1px solid currentColor; border-radius: 7px; font-size: 12px; font-weight: 600; }
+.error-message .error-retry:disabled { opacity: .55; }
 
 /* Code blocks rendered by MessageContent */
 .code-block {

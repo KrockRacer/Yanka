@@ -11,6 +11,23 @@ import { getServerErrorDetail, parseSSEBlock, parseServerErrorBody } from '../li
 import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
 
 const API_URL = '/api/v1/chat/stream'
+const FIRST_EVENT_TIMEOUT_MS = 30_000
+const TOTAL_TIMEOUT_MS = 120_000
+
+type ChatRequestSnapshot = {
+  text: string
+  previousMessages: Message[]
+  baseChat: Conversation
+}
+
+function isAbortError(reason: unknown): boolean {
+  return Boolean(
+    reason &&
+    typeof reason === 'object' &&
+    'name' in reason &&
+    reason.name === 'AbortError',
+  )
+}
 
 function createDraftConversation(): Conversation {
   const now = Date.now()
@@ -46,11 +63,13 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<ChatErrorState | null>(null)
   const [modelName, setModelName] = useState<string | null>(null)
+  const [canRetry, setCanRetry] = useState(false)
 
   const conversationRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
   const [showJump, setShowJump] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
+  const lastRequestRef = useRef<ChatRequestSnapshot | null>(null)
   const justCreatedRef = useRef<string | null>(null)
   const activeChatRef = useRef(activeChat)
   const getConversationRef = useRef(getConversation)
@@ -67,7 +86,9 @@ export default function ChatPage() {
     ? error.detail
     : error.kind === 'api'
       ? getApiErrorMessage(error.status, t)
-      : t[error.kind === 'server' ? 'serverFallback' : error.kind])
+      : error.kind === 'timeout'
+        ? (error.phase === 'firstEvent' ? t.timeoutFirstEvent : t.timeoutOverall)
+        : t[error.kind === 'server' ? 'serverFallback' : error.kind])
 
   useEffect(() => {
     if (id && justCreatedRef.current === id) {
@@ -83,6 +104,8 @@ export default function ChatPage() {
     setError(null)
     setModelName(null)
     setInput('')
+    lastRequestRef.current = null
+    setCanRetry(false)
     stickRef.current = true
     setShowJump(false)
 
@@ -157,43 +180,18 @@ export default function ChatPage() {
   const jumpLabel =
     settings.language === 'ru' ? 'Вниз' : settings.language === 'en' ? 'Scroll to bottom' : 'Уніз'
 
-  async function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = input.trim()
-    const chat = activeChatRef.current
-
-    if (!text || loading || !chat || notFound) return
-    stickRef.current = true
-
-    const previousMessages = chat.messages.slice(-20)
-    const firstUserMessage = chat.messages.find((message) => message.role === 'user')
-    const title = firstUserMessage
-      ? chat.title
-      : text.length > 32
-        ? `${text.slice(0, 32)}…`
-        : text
-    const baseMessages: Message[] = [...chat.messages, { role: 'user', content: text }]
-    const now = Date.now()
-    const baseChat: Conversation = {
-      ...chat,
-      title,
-      messages: baseMessages,
-      updatedAt: now,
-    }
+  async function requestAnswer(snapshot: ChatRequestSnapshot) {
+    const { text, previousMessages, baseChat } = snapshot
+    const baseMessages = baseChat.messages
+    const chat = baseChat
 
     setActiveChat({
       ...baseChat,
       messages: [...baseMessages, { role: 'assistant', content: '' }],
     })
-    setInput('')
     setError(null)
     setLoading(true)
     setModelName(null)
-
-    if (!id) {
-      justCreatedRef.current = chat.id
-      navigate(`/chat/${chat.id}`, { replace: true })
-    }
 
     try {
       await saveConversation(baseChat)
@@ -205,6 +203,39 @@ export default function ChatPage() {
     controllerRef.current = controller
     let answer = ''
     let receivedDoneEvent = false
+    let timeoutPhase: 'firstEvent' | 'overall' | null = null
+    let firstEventTimer: number | undefined
+    let totalTimer: number | undefined
+
+    function clearFirstEventTimer() {
+      if (firstEventTimer !== undefined) {
+        window.clearTimeout(firstEventTimer)
+        firstEventTimer = undefined
+      }
+    }
+
+    function clearTimers() {
+      clearFirstEventTimer()
+      if (totalTimer !== undefined) {
+        window.clearTimeout(totalTimer)
+        totalTimer = undefined
+      }
+    }
+
+    function abortForTimeout(phase: 'firstEvent' | 'overall') {
+      if (timeoutPhase) return
+      timeoutPhase = phase
+      controller.abort()
+    }
+
+    firstEventTimer = window.setTimeout(
+      () => abortForTimeout('firstEvent'),
+      FIRST_EVENT_TIMEOUT_MS,
+    )
+    totalTimer = window.setTimeout(
+      () => abortForTimeout('overall'),
+      TOTAL_TIMEOUT_MS,
+    )
 
     function updateAssistantMessage(content: string) {
       setActiveChat((current) => {
@@ -222,6 +253,7 @@ export default function ChatPage() {
     }
 
     function handleSSEEvent(sseEvent: SSEEvent) {
+      clearFirstEventTimer()
       const data = sseEvent.data
 
       switch (sseEvent.event) {
@@ -338,6 +370,8 @@ export default function ChatPage() {
       }
 
       setActiveChat(finishedChat)
+      lastRequestRef.current = null
+      setCanRetry(false)
 
       try {
         await saveConversation(finishedChat)
@@ -345,14 +379,18 @@ export default function ChatPage() {
         // The answer stays visible even when saving fails.
       }
     } catch (reason) {
-      if (reason instanceof Error && reason.name === 'AbortError') return
+      let chatError: ChatErrorState
 
-      const chatError: ChatErrorState =
-        reason instanceof TypeError
-          ? { kind: 'network' }
-          : reason && typeof reason === 'object' && 'kind' in reason
-            ? reason as ChatErrorState
-            : { kind: 'unknown' }
+      if (isAbortError(reason)) {
+        if (!timeoutPhase) return
+        chatError = { kind: 'timeout', phase: timeoutPhase }
+      } else if (reason instanceof TypeError) {
+        chatError = { kind: 'network' }
+      } else if (reason && typeof reason === 'object' && 'kind' in reason) {
+        chatError = reason as ChatErrorState
+      } else {
+        chatError = { kind: 'unknown' }
+      }
 
       setError(chatError)
 
@@ -372,11 +410,56 @@ export default function ChatPage() {
         // Keep the answer visible even when saving fails.
       }
     } finally {
+      clearTimers()
       if (controllerRef.current === controller) {
         controllerRef.current = null
         setLoading(false)
       }
     }
+  }
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = input.trim()
+    const chat = activeChatRef.current
+
+    if (!text || loading || !chat || notFound) return
+    stickRef.current = true
+
+    const previousMessages = chat.messages.slice(-20)
+    const firstUserMessage = chat.messages.find((message) => message.role === 'user')
+    const title = firstUserMessage
+      ? chat.title
+      : text.length > 32
+        ? `${text.slice(0, 32)}…`
+        : text
+    const baseMessages: Message[] = [...chat.messages, { role: 'user', content: text }]
+    const now = Date.now()
+    const baseChat: Conversation = {
+      ...chat,
+      title,
+      messages: baseMessages,
+      updatedAt: now,
+    }
+
+    const snapshot: ChatRequestSnapshot = { text, previousMessages, baseChat }
+    lastRequestRef.current = snapshot
+    setCanRetry(true)
+    setInput('')
+
+    if (!id) {
+      justCreatedRef.current = chat.id
+      navigate(`/chat/${chat.id}`, { replace: true })
+    }
+
+    await requestAnswer(snapshot)
+  }
+
+  async function retryLastRequest() {
+    const snapshot = lastRequestRef.current
+    if (!snapshot || loading) return
+    stickRef.current = true
+    await requestAnswer(snapshot)
   }
 
   if (notFound) {
@@ -501,7 +584,19 @@ export default function ChatPage() {
         {errorMessage && (
           <div className="error-message" role="alert">
             <span>{errorMessage}</span>
-            <button onClick={() => setError(null)} aria-label={t.closeError}>×</button>
+            <div className="error-actions">
+              {canRetry && (
+                <button
+                  type="button"
+                  className="error-retry"
+                  onClick={() => void retryLastRequest()}
+                  disabled={loading}
+                >
+                  {t.retry}
+                </button>
+              )}
+              <button type="button" onClick={() => setError(null)} aria-label={t.closeError}>×</button>
+            </div>
           </div>
         )}
 
