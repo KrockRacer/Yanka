@@ -7,7 +7,7 @@ import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { generateId } from '../lib/ids'
-import { getServerErrorDetail, parseSSEBlock } from '../lib/sse'
+import { getServerErrorDetail, parseSSEBlock, parseServerErrorBody } from '../lib/sse'
 import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
 
 const API_URL = '/api/v1/chat/stream'
@@ -21,6 +21,14 @@ function createDraftConversation(): Conversation {
     createdAt: now,
     updatedAt: now,
   }
+}
+
+function getApiErrorMessage(status: number | undefined, t: ReturnType<typeof getUiText>): string {
+  if (status === 400 || status === 422) return t.apiErrorBadRequest
+  if (status === 401 || status === 403) return t.apiErrorUnauthorized
+  if (status === 429) return t.apiErrorRateLimit
+  if (status !== undefined && status >= 500) return t.apiErrorServer
+  return t.apiErrorOther
 }
 
 export default function ChatPage() {
@@ -58,7 +66,7 @@ export default function ChatPage() {
   const errorMessage = error && (error.kind === 'server' && error.detail
     ? error.detail
     : error.kind === 'api'
-      ? t.apiError.replace('{status}', String(error.status)).replace('{detail}', error.detail ?? '')
+      ? getApiErrorMessage(error.status, t)
       : t[error.kind === 'server' ? 'serverFallback' : error.kind])
 
   useEffect(() => {
@@ -268,11 +276,15 @@ export default function ChatPage() {
       })
 
       if (!response.ok) {
-        const detail = await response.text()
+        const body = await response.text()
+        console.error('Chat API request failed', {
+          status: response.status,
+          detail: parseServerErrorBody(body),
+          body,
+        })
         throw {
           kind: 'api',
           status: response.status,
-          detail,
         } satisfies ChatErrorState
       }
 

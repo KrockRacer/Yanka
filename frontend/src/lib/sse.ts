@@ -24,15 +24,25 @@ export function parseSSEBlock(block: string): SSEEvent | null {
   }
 }
 
-export function getServerErrorDetail(data: unknown): string | undefined {
-  if (
-    data &&
-    typeof data === 'object' &&
-    'message' in data &&
-    typeof data.message === 'string'
-  ) {
-    return data.message
-  }
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
 
-  return undefined
+export function getServerErrorDetail(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined
+
+  const record = data as Record<string, unknown>
+  return nonEmptyString(record.detail) ?? nonEmptyString(record.message)
+}
+
+export function parseServerErrorBody(raw: string): string | undefined {
+  const body = raw.trim()
+  if (!body) return undefined
+
+  try {
+    const parsed: unknown = JSON.parse(body)
+    return typeof parsed === 'string' ? nonEmptyString(parsed) : getServerErrorDetail(parsed)
+  } catch {
+    return nonEmptyString(body)
+  }
 }
