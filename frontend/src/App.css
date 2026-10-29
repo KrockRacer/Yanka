@@ -17,6 +17,7 @@
 
 :root {
   --font-sans: "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --accent-contrast: #ffffff;
   font-family: var(--font-sans);
   color: #171a1f;
   background: #fbfaf8;
@@ -1127,13 +1128,7 @@ button:focus-visible, textarea:focus-visible {
   --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
 }
 
-.new-chat,
-.top-new-chat,
-.send-button,
-.settings-switch.on {
-  background: var(--accent-color);
-  border-color: var(--accent-color);
-}
+.new-chat,\r\n.top-new-chat,\r\n.send-button,\r\n.settings-switch.on {\r\n  background: var(--accent-color);\r\n  border-color: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n}
 
 .new-chat:hover,
 .top-new-chat:hover,
@@ -1354,13 +1349,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .message-body { max-width: min(740px, calc(100% - 48px)); }
 .message.user .message-body { max-width: min(620px, 88%); }
 .message-author { margin: 2px 0 8px; font-size: 12px; letter-spacing: .005em; }
-.message.user .message-content {
-  padding: 12px 17px;
-  border: 1px solid var(--line);
-  border-radius: 18px 18px 5px 18px;
-  background: color-mix(in srgb, var(--panel) 78%, var(--accent-soft));
-  box-shadow: 0 2px 8px rgba(20, 22, 26, .018);
-}
+.message.user .message-content {\r\n  padding: 12px 17px;\r\n  border: 1px solid var(--line);\r\n  border-radius: 18px 18px 5px 18px;\r\n  background: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n  box-shadow: 0 2px 8px rgba(20, 22, 26, .018);\r\n}
 .message-content a { color: var(--accent-color); text-underline-offset: 3px; }
 
 .composer-area {
