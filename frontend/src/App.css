@@ -1269,10 +1269,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 
 .app-shell { background: var(--page); }
-.sidebar {
-  flex-basis: clamp(248px, 22vw, 310px);
-  padding: clamp(16px, 2vw, 26px) 16px 16px;
-  background: color-mix(in srgb, var(--sidebar) 90%, transparent);
+.sidebar {\r\n  flex-basis: clamp(248px, 22vw, 310px);\r\n  padding: clamp(16px, 2vw, 26px) 16px 16px;\r\n  background: var(--panel);\r\n  border-color: var(--line);
   border-color: var(--line);
 }
 .brand { min-height: 64px; gap: 11px; padding-inline: 7px; font-size: clamp(21px, 1.8vw, 25px); }
