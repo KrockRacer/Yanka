@@ -32,6 +32,9 @@ logs/
 *.sqlite3
 backups/
 
+# Font sources
+font-src/
+
 # Frontend dependencies/build
 node_modules/
 frontend/dist/

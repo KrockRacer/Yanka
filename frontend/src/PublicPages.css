@@ -703,7 +703,7 @@
 .not-found-code {
   color: color-mix(in srgb, var(--accent-color) 22%, var(--page));
   font-size: clamp(92px, 16vw, 190px);
-  font-weight: 800;
+  font-weight: 700;
   line-height: .8;
   letter-spacing: -.08em;
 }

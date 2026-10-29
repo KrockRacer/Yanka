@@ -1,6 +1,6 @@
 
 :root {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   color: #17191c;
   background: #fafaf8;
   font-synthesis: none;
