@@ -1,25 +1,6 @@
-.public-shell {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-  background: var(--page);
-  color: var(--ink);
-}
+.public-shell {\r\n  display: flex;\r\n  flex-direction: column;\r\n  min-height: 100dvh;\r\n  background: var(--page);\r\n  color: var(--ink);\r\n}
 
-.public-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  min-height: calc(78px + var(--safe-top));
-  padding: calc(12px + var(--safe-top)) max(clamp(18px, 4vw, 64px), var(--safe-right)) 12px max(clamp(18px, 4vw, 64px), var(--safe-left));
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  background: color-mix(in srgb, var(--page) 82%, transparent);
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-}
+.public-header {\r\n  position: sticky;\r\n  top: 0;\r\n  z-index: 20;\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 28px;\r\n  min-height: calc(78px + var(--safe-top));\r\n  padding: calc(12px + var(--safe-top)) max(clamp(18px, 4vw, 64px), var(--safe-right)) 12px max(clamp(18px, 4vw, 64px), var(--safe-left));\r\n  border-bottom: 1px solid var(--line);\r\n  background: var(--panel);\r\n}
 
 .public-brand {
   display: inline-flex;
@@ -736,16 +717,7 @@
   background: var(--page);
 }
 
-.auth-brand-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-  padding: max(clamp(28px, 4vw, 54px), var(--safe-top)) max(clamp(28px, 4vw, 54px), var(--safe-right)) max(clamp(28px, 4vw, 54px), var(--safe-bottom)) max(clamp(28px, 4vw, 54px), var(--safe-left));
-  overflow: hidden;
-  background: #171a1f;
-  color: #fff;
-}
+.auth-brand-panel {\r\n  position: relative;\r\n  display: flex;\r\n  flex-direction: column;\r\n  min-height: 100dvh;\r\n  padding: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top)) max(clamp(28px, 4vw, 54px), var(--safe-right)) max(clamp(28px, 4vw, 54px), var(--safe-bottom)) max(clamp(28px, 4vw, 54px), var(--safe-left));\r\n  padding-top: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top));\r\n  overflow: hidden;\r\n  background: #171a1f;\r\n  color: #fff;\r\n}
 
 .auth-brand-panel::before {
   position: absolute;
