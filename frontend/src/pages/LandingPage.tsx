@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Zap, Shield, MessageSquare } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getPageText } from '../i18n.pages'
@@ -67,17 +68,17 @@ export default function LandingPage() {
 
         <div className="feature-grid">
           <article className="feature-card">
-            <span className="feature-icon" aria-hidden="true">✳</span>
+            <span className="feature-icon" aria-hidden="true"><Zap size={18} strokeWidth={1.8} /></span>
             <h3>{text.landingFeature1Title}</h3>
             <p>{text.landingFeature1Text}</p>
           </article>
           <article className="feature-card">
-            <span className="feature-icon" aria-hidden="true">⌘</span>
+            <span className="feature-icon" aria-hidden="true"><Shield size={18} strokeWidth={1.8} /></span>
             <h3>{text.landingFeature2Title}</h3>
             <p>{text.landingFeature2Text}</p>
           </article>
           <article className="feature-card">
-            <span className="feature-icon" aria-hidden="true">◷</span>
+            <span className="feature-icon" aria-hidden="true"><MessageSquare size={18} strokeWidth={1.8} /></span>
             <h3>{text.landingFeature3Title}</h3>
             <p>{text.landingFeature3Text}</p>
           </article>

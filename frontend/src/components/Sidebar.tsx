@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Settings } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
@@ -126,7 +127,7 @@ export default function Sidebar({
           to="/history"
           onClick={onNavigate}
         >
-          <span className="settings-nav-icon" aria-hidden="true">◷</span>
+          <span className="settings-nav-icon" aria-hidden="true"><Settings size={18} strokeWidth={1.8} /></span>
           <span>{pageText.navHistory}</span>
         </Link>
         <Link
@@ -134,7 +135,7 @@ export default function Sidebar({
           to="/profile"
           onClick={onNavigate}
         >
-          <span className="settings-nav-icon" aria-hidden="true">◎</span>
+          <span className="settings-nav-icon" aria-hidden="true"><Settings size={18} strokeWidth={1.8} /></span>
           <span>{pageText.navProfile}</span>
         </Link>
         <Link
@@ -142,7 +143,7 @@ export default function Sidebar({
           to="/settings"
           onClick={onNavigate}
         >
-          <span className="settings-nav-icon" aria-hidden="true">⚙</span>
+          <span className="settings-nav-icon" aria-hidden="true"><Settings size={18} strokeWidth={1.8} /></span>
           <span>{text.settings}</span>
         </Link>
       </nav>

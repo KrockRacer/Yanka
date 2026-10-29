@@ -3,8 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>–Ø–Ω–∫–∞ AI</title>
+    <title>ﬂÌÍ‡ AI</title>
     <link rel="icon" type="image/png" href="/Yanka_logo.png" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafaf9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171819" />
     <meta name="theme-color" content="#fafaf9" />
     <script>
       (function () {
@@ -29,6 +31,42 @@
             ? settings.customColor
             : accents[settings.accentColor] || accents.default;
 
+          function hexToRgb(hex) {
+            var h = hex.replace('#', '');
+            if (h.length === 3) {
+              h = h.split('').map(function (c) { return c + c; }).join('');
+            }
+            var num = parseInt(h, 16);
+            return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+          }
+
+          function relativeLuminance(rgb) {
+            var rs = rgb.r / 255, gs = rgb.g / 255, bs = rgb.b / 255;
+            var r = rs <= 0.03928 ? rs / 12.92 : Math.pow((rs + 0.055) / 1.055, 2.4);
+            var g = gs <= 0.03928 ? gs / 12.92 : Math.pow((gs + 0.055) / 1.055, 2.4);
+            var b = bs <= 0.03928 ? bs / 12.92 : Math.pow((bs + 0.055) / 1.055, 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          }
+
+          function contrastRatio(l1, l2) {
+            var lighter = Math.max(l1, l2);
+            var darker = Math.min(l1, l2);
+            return (lighter + 0.05) / (darker + 0.05);
+          }
+
+          function getContrastColor(hex) {
+            var rgb = hexToRgb(hex);
+            var L = relativeLuminance(rgb);
+            var Lw = 1.0;
+            var Lb = 0.0;
+            var cw = contrastRatio(L, Lw);
+            var cb = contrastRatio(L, Lb);
+            if (cw >= cb) {
+              return '#ffffff';
+            }
+            return '#171a1f';
+          }
+
           root.dataset.theme = dark ? 'dark' : 'light';
           root.dataset.textSize = settings.textSize === 'small' || settings.textSize === 'large'
             ? settings.textSize
@@ -36,6 +74,14 @@
           root.dataset.animations = String(settings.animations !== false);
           root.lang = settings.language === 'ru' || settings.language === 'en' ? settings.language : 'be';
           root.style.setProperty('--accent-color', accent);
+          root.style.setProperty('--accent-contrast', getContrastColor(accent));
+
+          var themeColorMetas = document.querySelectorAll('meta[name=\"theme-color\"]');
+          themeColorMetas.forEach(function (m) {
+            if (!m.getAttribute('media')) {
+              m.setAttribute('content', dark ? '#171819' : '#fafaf9');
+            }
+          });
         } catch (error) {
           document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }
