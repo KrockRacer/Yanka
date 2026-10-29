@@ -268,15 +268,7 @@
   margin: 0 auto;
 }
 
-.landing-copy h1 {
-  max-width: 720px;
-  margin: 16px 0 20px;
-  color: var(--ink);
-  font-size: clamp(42px, 5.6vw, 76px);
-  font-weight: 780;
-  line-height: .99;
-  letter-spacing: -.062em;
-}
+.landing-copy h1 {\r\n  max-width: 720px;\r\n  margin: 16px 0 20px;\r\n  color: var(--ink);\r\n  font-size: clamp(42px, 5.6vw, 76px);\r\n  font-weight: 780;\r\n  line-height: .99;\r\n  letter-spacing: -.062em;\r\n  text-wrap: balance;\r\n}
 
 .landing-copy > p {
   max-width: 580px;
@@ -485,12 +477,7 @@
   margin-bottom: 28px;
 }
 
-.landing-section-heading h2 {
-  margin: 10px 0 0;
-  font-size: clamp(26px, 3.4vw, 42px);
-  line-height: 1.08;
-  letter-spacing: -.045em;
-}
+.landing-section-heading h2 {\r\n  margin: 10px 0 0;\r\n  font-size: clamp(26px, 3.4vw, 42px);\r\n  line-height: 1.08;\r\n  letter-spacing: -.045em;\r\n  text-wrap: balance;\r\n}
 
 .feature-grid {
   display: grid;
