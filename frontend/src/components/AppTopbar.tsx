@@ -9,13 +9,7 @@ type AppLayoutContext = {
   toggleSidebar: () => void
 }
 
-export default function AppTopbar({
-  title,
-  modelName,
-}: {
-  title?: string
-  modelName?: string | null
-}) {
+export default function AppTopbar({ title }: { title?: string }) {
   const context = useOutletContext<AppLayoutContext>()
   const { settings, effectiveDark } = useSettings()
   const text = getUiText(settings.language)
@@ -56,14 +50,7 @@ export default function AppTopbar({
         <strong>{text.brand}</strong>
       </div>
 
-      {typeof modelName !== 'undefined' ? (
-        <div className="model-status" title={modelName ?? text.modelPending}>
-          <span className="status-dot" />
-          <span>{modelName ?? text.modelPending}</span>
-        </div>
-      ) : (
-        <div className="topbar-title">{title}</div>
-      )}
+      {title ? <div className="topbar-title">{title}</div> : null}
     </header>
   )
 }

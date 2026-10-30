@@ -67,7 +67,6 @@ export default function ChatPage() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<ChatErrorState | null>(null)
-  const [modelName, setModelName] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
   const [answerAnnouncement, setAnswerAnnouncement] = useState('')
 
@@ -168,7 +167,6 @@ export default function ChatPage() {
     setAnswerAnnouncement('')
     setLoading(false)
     setError(null)
-    setModelName(null)
     setInput('')
     lastRequestRef.current = null
     setCanRetry(false)
@@ -292,7 +290,6 @@ export default function ChatPage() {
     })
     setError(null)
     setLoading(true)
-    setModelName(null)
 
     try {
       await saveConversation(baseChat)
@@ -369,18 +366,6 @@ export default function ChatPage() {
           ) {
             answer += data.text
             updateAssistantMessage(answer)
-          }
-          break
-
-        case 'model':
-          if (
-            data &&
-            typeof data === 'object' &&
-            'model' in data &&
-            typeof data.model === 'string' &&
-            isCurrent()
-          ) {
-            setModelName(data.model)
           }
           break
 
@@ -599,10 +584,10 @@ export default function ChatPage() {
   if (loadingChat) {
     return (
       <>
-        <AppTopbar modelName={null} />
+        <AppTopbar />
         <div className="chat-loading" role="status" aria-live="polite">
           <img src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'} alt="" />
-          <span>{t.modelPending}</span>
+          <span>{t.chatLoading}</span>
           <i />
         </div>
       </>
@@ -611,7 +596,7 @@ export default function ChatPage() {
 
   return (
     <>
-      <AppTopbar modelName={modelName} />
+      <AppTopbar title={activeChat.title || undefined} />
 
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {answerAnnouncement}
