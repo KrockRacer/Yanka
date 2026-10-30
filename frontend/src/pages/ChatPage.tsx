@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import AppTopbar from '../components/AppTopbar'
 import MessageContent from '../components/MessageContent'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { generateId } from '../lib/ids'
@@ -13,6 +14,7 @@ import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/typ
 const API_URL = '/api/v1/chat/stream'
 const FIRST_EVENT_TIMEOUT_MS = 30_000
 const TOTAL_TIMEOUT_MS = 120_000
+const SCROLL_STICK_THRESHOLD = 80
 
 type ChatRequestSnapshot = {
   text: string
@@ -53,6 +55,8 @@ export default function ChatPage() {
   const navigate = useNavigate()
   const { getConversation, saveConversation } = useChats()
   const { settings, effectiveDark } = useSettings()
+  const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const canSmoothScroll = settings.animations && !prefersReducedMotion
   const t = getUiText(settings.language)
   const pageText = getPageText(settings.language)
 
@@ -67,6 +71,11 @@ export default function ChatPage() {
 
   const conversationRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
+  const scrollFrameRef = useRef<number | null>(null)
+  const pendingScrollBehaviorRef = useRef<ScrollBehavior | null>(null)
+  const smoothScrollRef = useRef(false)
+  const scrollChatIdRef = useRef(activeChat.id)
+  const [newMessageIds, setNewMessageIds] = useState<ReadonlySet<string>>(() => new Set())
   const [showJump, setShowJump] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
   const requestIdRef = useRef(0)
@@ -83,6 +92,47 @@ export default function ChatPage() {
   useEffect(() => {
     getConversationRef.current = getConversation
   }, [getConversation])
+
+  const cancelScheduledScroll = useCallback(() => {
+    if (scrollFrameRef.current !== null) {
+      window.cancelAnimationFrame(scrollFrameRef.current)
+      scrollFrameRef.current = null
+    }
+    pendingScrollBehaviorRef.current = null
+  }, [])
+
+  const markNewMessage = useCallback((id: string) => {
+    setNewMessageIds((current) => {
+      const next = new Set(current)
+      next.add(id)
+      return next
+    })
+  }, [setNewMessageIds])
+
+  const scheduleConversationScroll = useCallback((behavior: ScrollBehavior) => {
+    if (!stickRef.current) return
+
+    const nextBehavior: ScrollBehavior =
+      behavior === 'smooth' && canSmoothScroll ? 'smooth' : 'auto'
+
+    pendingScrollBehaviorRef.current =
+      pendingScrollBehaviorRef.current === 'smooth' ? 'smooth' : nextBehavior
+
+    if (scrollFrameRef.current !== null) return
+
+    scrollFrameRef.current = window.requestAnimationFrame(() => {
+      scrollFrameRef.current = null
+      const element = conversationRef.current
+      const pendingBehavior = pendingScrollBehaviorRef.current
+      pendingScrollBehaviorRef.current = null
+
+      if (!element || !stickRef.current) return
+      element.scrollTo({
+        top: element.scrollHeight,
+        behavior: pendingBehavior ?? 'auto',
+      })
+    })
+  }, [canSmoothScroll])
 
   function isCurrentRequest(requestId: number, chatId: string): boolean {
     return requestIdRef.current === requestId && activeChatIdRef.current === chatId
@@ -109,6 +159,9 @@ export default function ChatPage() {
     activeChatIdRef.current = null
     controllerRef.current?.abort()
     controllerRef.current = null
+    cancelScheduledScroll()
+    smoothScrollRef.current = false
+    setNewMessageIds(new Set())
     setLoading(false)
     setError(null)
     setModelName(null)
@@ -157,57 +210,80 @@ export default function ChatPage() {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, cancelScheduledScroll])
 
   useEffect(() => () => {
     requestIdRef.current += 1
     activeChatIdRef.current = null
     controllerRef.current?.abort()
-  }, [])
+    cancelScheduledScroll()
+  }, [cancelScheduledScroll])
+
+  useLayoutEffect(() => {
+    const element = conversationRef.current
+    if (!element || scrollChatIdRef.current === activeChat.id) return
+
+    scrollChatIdRef.current = activeChat.id
+    cancelScheduledScroll()
+    smoothScrollRef.current = false
+    stickRef.current = true
+    setShowJump(false)
+    element.scrollTop = element.scrollHeight
+  }, [activeChat.id, cancelScheduledScroll])
 
   // Автопрокрутка только если человек и так внизу. Если он пролистал вверх
   // во время генерации, чат его не дёргает, а появляется кнопка «вниз».
   useEffect(() => {
-    const element = conversationRef.current
-    if (!element || !stickRef.current) return
-    element.scrollTo({
-      top: element.scrollHeight,
-      behavior: (loading ? 'instant' : 'smooth') as ScrollBehavior,
-    })
-  }, [activeChat, loading])
+    const shouldSmooth = smoothScrollRef.current
+    smoothScrollRef.current = false
+
+    if (!stickRef.current) {
+      if (activeChat.messages.length > 0) setShowJump(true)
+      return
+    }
+
+    setShowJump(false)
+    scheduleConversationScroll(shouldSmooth ? 'smooth' : 'auto')
+  }, [activeChat, scheduleConversationScroll])
 
   function handleConversationScroll() {
     const element = conversationRef.current
     if (!element) return
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight
-    stickRef.current = distance < 120
-    setShowJump(distance > 240)
+    const atBottom = distance <= SCROLL_STICK_THRESHOLD
+    stickRef.current = atBottom
+    setShowJump(!atBottom && activeChat.messages.length > 0)
   }
 
   function scrollToBottom() {
     const element = conversationRef.current
     if (!element) return
     stickRef.current = true
+    setShowJump(false)
+    cancelScheduledScroll()
     element.scrollTo({
       top: element.scrollHeight,
-      behavior: (loading ? 'instant' : 'smooth') as ScrollBehavior,
+      behavior: canSmoothScroll ? 'smooth' : 'auto',
     })
   }
 
   const jumpLabel =
     settings.language === 'ru' ? 'Вниз' : settings.language === 'en' ? 'Scroll to bottom' : 'Уніз'
 
-  async function requestAnswer(snapshot: ChatRequestSnapshot) {
+  async function requestAnswer(snapshot: ChatRequestSnapshot, animateNewMessages: boolean) {
     const { text, previousMessages, baseChat } = snapshot
     const baseMessages = baseChat.messages
     const chatId = baseChat.id
     const requestId = ++requestIdRef.current
     const isCurrent = () => isCurrentRequest(requestId, chatId)
+    const assistantId = generateId()
+
+    if (animateNewMessages) markNewMessage(assistantId)
 
     activeChatIdRef.current = chatId
     setActiveChat({
       ...baseChat,
-      messages: [...baseMessages, { role: 'assistant', content: '' }],
+      messages: [...baseMessages, { id: assistantId, role: 'assistant', content: '' }],
     })
     setError(null)
     setLoading(true)
@@ -326,7 +402,7 @@ export default function ChatPage() {
         signal: controller.signal,
         body: JSON.stringify({
           message: text,
-          history: previousMessages,
+          history: previousMessages.map(({ role, content }) => ({ role, content })),
         }),
       })
 
@@ -390,10 +466,11 @@ export default function ChatPage() {
 
       const finishedChat: Conversation = {
         ...baseChat,
-        messages: [...baseMessages, { role: 'assistant', content: answer }],
+        messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer }],
         updatedAt: Date.now(),
       }
 
+      smoothScrollRef.current = true
       setActiveChat(finishedChat)
       lastRequestRef.current = null
       setCanRetry(false)
@@ -424,7 +501,7 @@ export default function ChatPage() {
       const fallbackChat: Conversation = answer.trim()
         ? {
             ...baseChat,
-            messages: [...baseMessages, { role: 'assistant', content: answer }],
+            messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer }],
             updatedAt: Date.now(),
           }
         : baseChat
@@ -460,7 +537,8 @@ export default function ChatPage() {
       : text.length > 32
         ? `${text.slice(0, 32)}…`
         : text
-    const baseMessages: Message[] = [...chat.messages, { role: 'user', content: text }]
+    const userMessage: Message = { id: generateId(), role: 'user', content: text }
+    const baseMessages: Message[] = [...chat.messages, userMessage]
     const now = Date.now()
     const baseChat: Conversation = {
       ...chat,
@@ -468,6 +546,9 @@ export default function ChatPage() {
       messages: baseMessages,
       updatedAt: now,
     }
+
+    markNewMessage(userMessage.id)
+    smoothScrollRef.current = true
 
     const snapshot: ChatRequestSnapshot = { text, previousMessages, baseChat }
     lastRequestRef.current = snapshot
@@ -479,14 +560,15 @@ export default function ChatPage() {
       navigate(`/chat/${chat.id}`, { replace: true })
     }
 
-    await requestAnswer(snapshot)
+    await requestAnswer(snapshot, true)
   }
 
   async function retryLastRequest() {
     const snapshot = lastRequestRef.current
     if (!snapshot || loading) return
     stickRef.current = true
-    await requestAnswer(snapshot)
+    smoothScrollRef.current = true
+    await requestAnswer(snapshot, false)
   }
 
   if (notFound) {
@@ -553,7 +635,12 @@ export default function ChatPage() {
         ) : (
           <div className="message-list">
             {activeChat.messages.map((message, index) => (
-              <article className={`message ${message.role}`} key={`${activeChat.id}-${index}`}>
+              <article
+                className={`message ${message.role}${
+                  newMessageIds.has(message.id) ? ' is-new' : ''
+                }`}
+                key={message.id}
+              >
                 {message.role === 'assistant' && (
                   <div className="message-avatar">
                     <img

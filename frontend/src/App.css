@@ -409,7 +409,6 @@ button:focus-visible, textarea:focus-visible {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-behavior: smooth;
   scrollbar-width: thin;
   scrollbar-color: #d9d8d4 transparent;
 }
@@ -525,17 +524,7 @@ button:focus-visible, textarea:focus-visible {
   color: #171a1f;
   white-space: pre-wrap;
 }
-.typing { display: inline-flex; align-items: center; gap: 4px; height: 24px; }
-.typing i {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: #777c83; animation: yanka-pulse 1s infinite ease-in-out;
-}
-.typing i:nth-child(2) { animation-delay: .15s; }
-.typing i:nth-child(3) { animation-delay: .3s; }
-@keyframes yanka-pulse {
-  0%, 60%, 100% { opacity: .35; transform: translateY(0); }
-  30% { opacity: 1; transform: translateY(-3px); }
-}
+.typing { display: inline-flex; align-items: center; }
 
 /* Composer */
 .composer-area {
@@ -698,16 +687,6 @@ button:focus-visible, textarea:focus-visible {
 @media (hover: none) {
   .history-delete { opacity: .75; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: .01ms !important;
-  }
-}
-
 
 /* Settings navigation and page */
 .sidebar-spacer {
@@ -970,14 +949,6 @@ button:focus-visible, textarea:focus-visible {
 :root[data-text-size="small"] .message-content { font-size: 12px; }
 :root[data-text-size="medium"] .message-content { font-size: 14px; }
 :root[data-text-size="large"] .message-content { font-size: 17px; }
-
-:root[data-animations="false"] *,
-:root[data-animations="false"] *::before,
-:root[data-animations="false"] *::after {
-  animation: none !important;
-  transition: none !important;
-  scroll-behavior: auto !important;
-}
 
 @media (max-width: 680px) {
   .settings-page {
@@ -1257,7 +1228,6 @@ button:focus-visible, textarea:focus-visible {
   --shadow-float: 0 18px 50px rgba(18, 20, 24, .09);
   --ease-standard: cubic-bezier(.2, .8, .2, 1);
   color-scheme: light;
-  scroll-behavior: smooth;
 }
 
 html { font-size: 16px; text-size-adjust: 100%; }
@@ -1345,7 +1315,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .suggestions button > span { color: var(--ink); }
 
 .message-list { width: min(980px, 100%); padding: clamp(20px, 3vw, 36px) clamp(14px, 3vw, 34px) 20px; }
-.message { gap: 12px; margin-bottom: clamp(20px, 3vh, 30px); animation: yanka-enter .28s var(--ease-standard) both; }
+.message { gap: 12px; margin-bottom: clamp(20px, 3vh, 30px); }
 .message-avatar {
   display: flex; flex: 0 0 36px; align-items: flex-start; justify-content: center;
   width: 36px; height: 36px; padding: 0; margin-top: 1px;
@@ -1458,8 +1428,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 :root[data-text-size="small"] .message-content { font-size: 13px; }
 :root[data-text-size="medium"] .message-content { font-size: 14px; }
 :root[data-text-size="large"] .message-content { font-size: 17px; }
-:root[data-animations="false"] *, :root[data-animations="false"] *::before, :root[data-animations="false"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-
 @keyframes yanka-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (min-width: 1600px) {
@@ -1515,11 +1483,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .accent-option, .accent-custom { padding-inline: 9px; font-size: 11px; }
   .message-content { font-size: 13px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-}
-
 /* Mobile navigation drawer keeps chat history and settings reachable */
 .mobile-menu-button { display: none; }
 .mobile-sidebar-backdrop { display: none; }
@@ -1825,10 +1788,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .code-header button:active { transform: scale(.95); }
 
 /* --- анимации --- */
-.message {
+.message.is-new {
   animation: yanka-msg-in .34s var(--ease-standard) both;
 }
-.message.user {
+.message.user.is-new {
   animation-name: yanka-msg-in-user;
 }
 .message-avatar img {
@@ -1841,6 +1804,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .typing { gap: 5px; height: 26px; }
 .typing i {
   width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #777c83;
   animation: yanka-typing 1.15s infinite var(--ease-standard);
 }
 .typing i:nth-child(2) { animation-delay: .14s; }
@@ -2125,4 +2090,21 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 @media (hover: none) and (pointer: coarse) {
   .composer-hint { display: none; }
   .composer-footer { justify-content: flex-end; }
+}
+
+:root[data-animations="false"] *,
+:root[data-animations="false"] *::before,
+:root[data-animations="false"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
 }

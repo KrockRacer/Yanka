@@ -1,3 +1,4 @@
+import { generateId } from '../ids'
 import type { Conversation, Message } from '../types'
 
 export type ConversationStore = {
@@ -10,13 +11,20 @@ export type ConversationStore = {
 export function normalizeMessages(value: unknown): Message[] {
   if (!Array.isArray(value)) return []
 
+  const seenIds = new Set<string>()
+
   return value.flatMap((item) => {
     if (!item || typeof item !== 'object') return []
     const role = 'role' in item ? item.role : undefined
     const content = 'content' in item ? item.content : undefined
 
     if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') return []
-    return [{ role, content }]
+
+    const rawId = 'id' in item && typeof item.id === 'string' ? item.id : ''
+    const id = rawId && !seenIds.has(rawId) ? rawId : generateId()
+    seenIds.add(id)
+
+    return [{ id, role, content }]
   })
 }
 
