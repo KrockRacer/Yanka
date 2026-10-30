@@ -1128,7 +1128,14 @@ button:focus-visible, textarea:focus-visible {
   --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
 }
 
-.new-chat,\r\n.top-new-chat,\r\n.send-button,\r\n.settings-switch.on {\r\n  background: var(--accent-color);\r\n  border-color: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n}
+.new-chat,
+.top-new-chat,
+.send-button,
+.settings-switch.on {
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+  color: var(--accent-contrast);
+}
 
 .new-chat:hover,
 .top-new-chat:hover,
@@ -1269,9 +1276,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 
 .app-shell { background: var(--page); }
-.sidebar {\r\n  flex-basis: clamp(248px, 22vw, 310px);\r\n  padding: clamp(16px, 2vw, 26px) 16px 16px;\r\n  background: var(--panel);\r\n  border-color: var(--line);
+.sidebar {
+  flex-basis: clamp(248px, 22vw, 310px);
+  padding: clamp(16px, 2vw, 26px) 16px 16px;
+  background: var(--sidebar);
   border-color: var(--line);
 }
+
 .brand { min-height: 64px; gap: 11px; padding-inline: 7px; font-size: clamp(21px, 1.8vw, 25px); }
 .brand-logo { width: 48px; height: 48px; flex-basis: 48px; }
 .new-chat {
@@ -1298,7 +1309,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .settings-nav.active { color: var(--ink); background: var(--selected); border-color: color-mix(in srgb, var(--accent-color) 14%, var(--line)); }
 
 .chat-panel { min-height: 0; background: var(--page); }
-.topbar {\r\n  position: relative;\r\n  z-index: 3;\r\n  flex-basis: 68px;\r\n  padding-inline: clamp(14px, 2.2vw, 30px);\r\n  padding-top: env(safe-area-inset-top);\r\n  background: var(--panel);\r\n  border-color: var(--line);\r\n}
+.topbar {
+  position: relative;
+  z-index: 3;
+  flex-basis: 68px;
+  padding-inline: clamp(14px, 2.2vw, 30px);
+  padding-top: env(safe-area-inset-top);
+  background: var(--panel);
+  border-color: var(--line);
+}
+
 .model-status {
   min-height: 40px;
   border-radius: 999px;
@@ -1337,8 +1357,22 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .message-body { max-width: min(740px, calc(100% - 48px)); }
 .message.user .message-body { max-width: min(620px, 88%); }
 .message-author { margin: 2px 0 8px; font-size: 12px; letter-spacing: .005em; }
-.message.user .message-content {\r\n  padding: 12px 17px;\r\n  border: 1px solid var(--line);\r\n  border-radius: 18px 18px 5px 18px;\r\n  background: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n  box-shadow: 0 2px 8px rgba(20, 22, 26, .018);\r\n}
-.message-content a { color: var(--accent-color); text-underline-offset: 3px; }
+.message.user .message-content {
+  padding: 12px 17px;
+  border: 1px solid var(--line);
+  border-radius: 18px 18px 5px 18px;
+  background: var(--accent-color);
+  color: var(--accent-contrast);
+  box-shadow: 0 2px 8px rgba(20, 22, 26, .018);
+}
+.message.user .message-content a { color: inherit; }
+
+.message-content a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-color);
+  text-underline-offset: 3px;
+}
 
 .composer-area {
   width: min(1040px, 100%);

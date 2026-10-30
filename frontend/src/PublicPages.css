@@ -1,6 +1,23 @@
-.public-shell {\r\n  display: flex;\r\n  flex-direction: column;\r\n  min-height: 100dvh;\r\n  background: var(--page);\r\n  color: var(--ink);\r\n}
+.public-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--ink);
+}
 
-.public-header {\r\n  position: sticky;\r\n  top: 0;\r\n  z-index: 20;\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 28px;\r\n  min-height: calc(78px + var(--safe-top));\r\n  padding: calc(12px + var(--safe-top)) max(clamp(18px, 4vw, 64px), var(--safe-right)) 12px max(clamp(18px, 4vw, 64px), var(--safe-left));\r\n  border-bottom: 1px solid var(--line);\r\n  background: var(--panel);\r\n}
+.public-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: calc(78px + var(--safe-top));
+  padding: calc(12px + var(--safe-top)) max(clamp(18px, 4vw, 64px), var(--safe-right)) 12px max(clamp(18px, 4vw, 64px), var(--safe-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
 
 .public-brand {
   display: inline-flex;
@@ -56,14 +73,41 @@
   text-decoration: none;
 }
 
-.public-button {\r\n  display: inline-flex;\r\n  align-items: center;\r\n  justify-content: center;\r\n  min-height: 40px;\r\n  padding: 0 17px;\r\n  border: 1px solid var(--accent-color);\r\n  border-radius: 999px;\r\n  background: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n  font-size: 12px;\r\n  font-weight: 650;\r\n  text-decoration: none;\r\n  transition: transform 160ms ease, filter 160ms ease;\r\n}
+.public-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 17px;
+  border: 1px solid var(--accent-color);
+  border-radius: 999px;
+  background: var(--accent-color);
+  color: var(--accent-contrast);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: transform 160ms ease, filter 160ms ease;
+}
 
 .public-button:hover {
   filter: brightness(1.1);
   transform: translateY(-1px);
 }
 
-.public-avatar {\r\n  display: inline-flex;\r\n  align-items: center;\r\n  justify-content: center;\r\n  width: 40px;\r\n  height: 40px;\r\n  border-radius: 50%;\r\n  background: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n  font-size: 14px;\r\n  font-weight: 700;\r\n  text-decoration: none;\r\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-color) 10%, transparent);\r\n}
+.public-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-color);
+  color: var(--accent-contrast);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-color) 10%, transparent);
+}
 
 .public-menu-button {
   display: none;
@@ -224,7 +268,12 @@
   transition: transform 180ms ease, filter 180ms ease, background 180ms ease, border-color 180ms ease;
 }
 
-.button-primary {\r\n  border: 1px solid var(--accent-color);\r\n  background: var(--accent-color);\r\n  color: var(--accent-contrast);\r\n  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent-color) 14%, transparent);\r\n}
+.button-primary {
+  border: 1px solid var(--accent-color);
+  background: var(--accent-color);
+  color: var(--accent-contrast);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
 
 .button-primary:hover:not(:disabled) {
   filter: brightness(1.1);
@@ -268,7 +317,16 @@
   margin: 0 auto;
 }
 
-.landing-copy h1 {\r\n  max-width: 720px;\r\n  margin: 16px 0 20px;\r\n  color: var(--ink);\r\n  font-size: clamp(42px, 5.6vw, 76px);\r\n  font-weight: 780;\r\n  line-height: .99;\r\n  letter-spacing: -.062em;\r\n  text-wrap: balance;\r\n}
+.landing-copy h1 {
+  max-width: 720px;
+  margin: 16px 0 20px;
+  color: var(--ink);
+  font-size: clamp(42px, 5.6vw, 76px);
+  font-weight: 780;
+  line-height: .99;
+  letter-spacing: -.062em;
+  text-wrap: balance;
+}
 
 .landing-copy > p {
   max-width: 580px;
@@ -477,7 +535,13 @@
   margin-bottom: 28px;
 }
 
-.landing-section-heading h2 {\r\n  margin: 10px 0 0;\r\n  font-size: clamp(26px, 3.4vw, 42px);\r\n  line-height: 1.08;\r\n  letter-spacing: -.045em;\r\n  text-wrap: balance;\r\n}
+.landing-section-heading h2 {
+  margin: 10px 0 0;
+  font-size: clamp(26px, 3.4vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
 
 .feature-grid {
   display: grid;
@@ -704,7 +768,17 @@
   background: var(--page);
 }
 
-.auth-brand-panel {\r\n  position: relative;\r\n  display: flex;\r\n  flex-direction: column;\r\n  min-height: 100dvh;\r\n  padding: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top)) max(clamp(28px, 4vw, 54px), var(--safe-right)) max(clamp(28px, 4vw, 54px), var(--safe-bottom)) max(clamp(28px, 4vw, 54px), var(--safe-left));\r\n  padding-top: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top));\r\n  overflow: hidden;\r\n  background: #171a1f;\r\n  color: #fff;\r\n}
+.auth-brand-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top)) max(clamp(28px, 4vw, 54px), var(--safe-right)) max(clamp(28px, 4vw, 54px), var(--safe-bottom)) max(clamp(28px, 4vw, 54px), var(--safe-left));
+  padding-top: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top));
+  overflow: hidden;
+  background: #171a1f;
+  color: #fff;
+}
 
 .auth-brand-panel::before {
   position: absolute;
@@ -2082,7 +2156,16 @@
     font-size: 11px;
   }
 
-  .landing-copy h1 {\r\n  max-width: 720px;\r\n  margin: 16px 0 20px;\r\n  color: var(--ink);\r\n  font-size: clamp(42px, 5.6vw, 76px);\r\n  font-weight: 780;\r\n  line-height: .99;\r\n  letter-spacing: -.062em;\r\n  text-wrap: balance;\r\n}
+  .landing-copy h1 {
+  max-width: 720px;
+  margin: 16px 0 20px;
+  color: var(--ink);
+  font-size: clamp(42px, 5.6vw, 76px);
+  font-weight: 780;
+  line-height: .99;
+  letter-spacing: -.062em;
+  text-wrap: balance;
+}
 
   .landing-stats {
     gap: 6px;
