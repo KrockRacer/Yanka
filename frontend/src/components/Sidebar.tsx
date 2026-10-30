@@ -1,6 +1,15 @@
 import type { RefObject } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Settings } from 'lucide-react'
+import {
+  ChevronLeft,
+  History,
+  LogOut,
+  MessageSquare,
+  Plus,
+  Settings,
+  UserRound,
+  X,
+} from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
@@ -81,12 +90,12 @@ export default function Sidebar({
           aria-controls="app-sidebar"
           aria-expanded={!collapsed}
         >
-          <span aria-hidden="true">‹</span>
+          <ChevronLeft size={18} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </div>
 
       <button className="new-chat" onClick={() => go('/chat')}>
-        <span>＋</span> {text.newChat}
+        <Plus size={18} strokeWidth={1.8} aria-hidden="true" /> {text.newChat}
       </button>
 
       <div className="sidebar-label">{text.chats}</div>
@@ -103,7 +112,9 @@ export default function Sidebar({
               title={chat.title || text.newChat}
               aria-label={chat.title || text.newChat}
             >
-              <span className="history-icon" aria-hidden="true">▤</span>
+              <span className="history-icon" aria-hidden="true">
+                <MessageSquare size={18} strokeWidth={1.8} />
+              </span>
               <span className="history-title">{chat.title || text.newChat}</span>
             </button>
 
@@ -113,7 +124,7 @@ export default function Sidebar({
               title={text.deleteChat}
               aria-label={`${text.deleteChat}: ${chat.title || text.newChat}`}
             >
-              ×
+              <X size={14} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         ))}
@@ -127,7 +138,7 @@ export default function Sidebar({
           to="/history"
           onClick={onNavigate}
         >
-          <span className="settings-nav-icon" aria-hidden="true"><Settings size={18} strokeWidth={1.8} /></span>
+          <span className="settings-nav-icon" aria-hidden="true"><History size={18} strokeWidth={1.8} /></span>
           <span>{pageText.navHistory}</span>
         </Link>
         <Link
@@ -135,7 +146,7 @@ export default function Sidebar({
           to="/profile"
           onClick={onNavigate}
         >
-          <span className="settings-nav-icon" aria-hidden="true"><Settings size={18} strokeWidth={1.8} /></span>
+          <span className="settings-nav-icon" aria-hidden="true"><UserRound size={18} strokeWidth={1.8} /></span>
           <span>{pageText.navProfile}</span>
         </Link>
         <Link
@@ -158,7 +169,7 @@ export default function Sidebar({
             </span>
           </Link>
           <button className="sidebar-logout" onClick={() => void logout()} title={pageText.navLogout}>
-            ↗
+            <LogOut size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
       ) : (

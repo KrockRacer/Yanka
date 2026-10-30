@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { Code2, Lightbulb, Sparkles } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import AppTopbar from '../components/AppTopbar'
 import MessageContent from '../components/MessageContent'
@@ -616,17 +617,17 @@ export default function ChatPage() {
 
             <div className="suggestions">
               <button onClick={() => setInput(t.suggestLearnPrompt)}>
-                <span>✳</span>
+                <span><Sparkles size={20} strokeWidth={1.8} aria-hidden="true" /></span>
                 <strong>{t.suggestLearn}</strong>
                 <small>{t.suggestLearnDescription}</small>
               </button>
               <button onClick={() => setInput(t.suggestCodePrompt)}>
-                <span>⌘</span>
+                <span><Code2 size={20} strokeWidth={1.8} aria-hidden="true" /></span>
                 <strong>{t.suggestCode}</strong>
                 <small>{t.suggestCodeDescription}</small>
               </button>
               <button onClick={() => setInput(t.suggestIdeaPrompt)}>
-                <span>✧</span>
+                <span><Lightbulb size={20} strokeWidth={1.8} aria-hidden="true" /></span>
                 <strong>{t.suggestIdea}</strong>
                 <small>{t.suggestIdeaDescription}</small>
               </button>

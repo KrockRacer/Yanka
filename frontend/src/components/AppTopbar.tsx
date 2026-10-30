@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { useOutletContext } from 'react-router-dom'
 import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
@@ -41,7 +42,7 @@ export default function AppTopbar({ title }: { title?: string }) {
           aria-controls="app-sidebar"
           aria-expanded={false}
         >
-          <span aria-hidden="true">›</span>
+          <ChevronRight size={18} strokeWidth={1.8} aria-hidden="true" />
         </button>
       )}
 
