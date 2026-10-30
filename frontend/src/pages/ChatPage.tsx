@@ -56,6 +56,7 @@ export default function ChatPage() {
   const { getConversation, saveConversation } = useChats()
   const { settings, effectiveDark } = useSettings()
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const isFinePointer = useMediaQuery('(pointer: fine)')
   const canSmoothScroll = settings.animations && !prefersReducedMotion
   const t = getUiText(settings.language)
   const pageText = getPageText(settings.language)
@@ -68,8 +69,10 @@ export default function ChatPage() {
   const [error, setError] = useState<ChatErrorState | null>(null)
   const [modelName, setModelName] = useState<string | null>(null)
   const [canRetry, setCanRetry] = useState(false)
+  const [answerAnnouncement, setAnswerAnnouncement] = useState('')
 
   const conversationRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const stickRef = useRef(true)
   const scrollFrameRef = useRef<number | null>(null)
   const pendingScrollBehaviorRef = useRef<ScrollBehavior | null>(null)
@@ -162,6 +165,7 @@ export default function ChatPage() {
     cancelScheduledScroll()
     smoothScrollRef.current = false
     setNewMessageIds(new Set())
+    setAnswerAnnouncement('')
     setLoading(false)
     setError(null)
     setModelName(null)
@@ -278,6 +282,7 @@ export default function ChatPage() {
     const isCurrent = () => isCurrentRequest(requestId, chatId)
     const assistantId = generateId()
 
+    setAnswerAnnouncement('')
     if (animateNewMessages) markNewMessage(assistantId)
 
     activeChatIdRef.current = chatId
@@ -464,6 +469,8 @@ export default function ChatPage() {
 
       if (!isCurrent()) return
 
+      setAnswerAnnouncement(t.answerReady)
+
       const finishedChat: Conversation = {
         ...baseChat,
         messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer }],
@@ -555,6 +562,10 @@ export default function ChatPage() {
     setCanRetry(true)
     setInput('')
 
+    if (isFinePointer) {
+      window.requestAnimationFrame(() => textareaRef.current?.focus())
+    }
+
     if (!id) {
       justCreatedRef.current = chat.id
       navigate(`/chat/${chat.id}`, { replace: true })
@@ -601,6 +612,10 @@ export default function ChatPage() {
   return (
     <>
       <AppTopbar modelName={modelName} />
+
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {answerAnnouncement}
+      </div>
 
       <div
         ref={conversationRef}
@@ -716,6 +731,7 @@ export default function ChatPage() {
 
         <form className="composer" onSubmit={sendMessage}>
           <textarea
+            ref={textareaRef}
             id="chat-message"
             name="message"
             aria-label={t.placeholder}
@@ -723,18 +739,21 @@ export default function ChatPage() {
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing
+                event.key !== 'Enter' ||
+                event.shiftKey ||
+                event.nativeEvent.isComposing
               ) {
-                event.preventDefault()
-                event.currentTarget.form?.requestSubmit()
+                return
               }
+
+              event.preventDefault()
+              if (loading) return
+              event.currentTarget.form?.requestSubmit()
             }}
             placeholder={t.placeholder}
             rows={1}
             maxLength={4000}
-            disabled={loading}
+            readOnly={loading}
           />
 
           <div className="composer-footer">

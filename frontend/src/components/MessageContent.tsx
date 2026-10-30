@@ -15,12 +15,7 @@ import ReactMarkdown, {
 } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useSettings } from '../contexts/SettingsContext'
-
-const COPY_LABELS = {
-  be: ['Скапіяваць', 'Скапіявана'],
-  ru: ['Копировать', 'Скопировано'],
-  en: ['Copy', 'Copied'],
-} as const
+import { getUiText } from '../i18n'
 
 const REMARK_PLUGINS = [remarkGfm]
 const DISALLOWED_ELEMENTS = ['img']
@@ -94,7 +89,8 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
   const { settings } = useSettings()
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | undefined>(undefined)
-  const labels = COPY_LABELS[settings.language as keyof typeof COPY_LABELS] ?? COPY_LABELS.be
+  const t = getUiText(settings.language)
+  const copyLabel = copied ? t.copied : t.copyCode
 
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
 
@@ -109,9 +105,16 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
     <div className="code-block">
       <div className="code-header">
         <span>{lang || 'code'}</span>
-        <button type="button" onClick={() => void handleCopy()}>
-          {copied ? labels[1] : labels[0]}
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          aria-label={copyLabel}
+        >
+          {copyLabel}
         </button>
+        <span className="sr-only" role="status" aria-live="polite">
+          {copied ? t.copied : ''}
+        </span>
       </div>
       <pre>
         <code>{text}</code>
