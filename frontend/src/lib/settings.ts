@@ -26,6 +26,8 @@ export const PRESET_ACCENT_COLORS: PresetAccentColor[] = [
   'default', 'blue', 'green', 'yellow', 'pink', 'orange', 'purple', 'black',
 ]
 
+export const DEFAULT_DARK_ACCENT = '#f4f4f2'
+
 export const ACCENT_COLORS: Record<AppSettings['accentColor'], string> = {
   default: '#171a1f',
   custom: '#315efb',
@@ -36,6 +38,31 @@ export const ACCENT_COLORS: Record<AppSettings['accentColor'], string> = {
   orange: '#f97316',
   purple: '#a855f7',
   black: '#171a1f',
+}
+
+function hexToRgb(hex: string) {
+  const value = hex.replace('#', '')
+  const number = Number.parseInt(value, 16)
+  return {
+    r: (number >> 16) & 255,
+    g: (number >> 8) & 255,
+    b: number & 255,
+  }
+}
+
+function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }) {
+  const channels = [r, g, b].map((channel) => {
+    const value = channel / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+}
+
+export function getAccentContrast(hex: string): string {
+  const luminance = relativeLuminance(hexToRgb(hex))
+  const whiteContrast = 1.05 / (luminance + 0.05)
+  const blackContrast = (luminance + 0.05) / 0.05
+  return whiteContrast >= blackContrast ? '#ffffff' : '#171a1f'
 }
 
 function isLanguage(value: unknown): value is Language {
@@ -84,16 +111,22 @@ export function saveSettingsLocal(settings: AppSettings): void {
   }
 }
 
-export function getAccentValue(settings: AppSettings): string {
+export function getPresetAccentValue(color: PresetAccentColor, effectiveDark: boolean): string {
+  return color === 'default' && effectiveDark ? DEFAULT_DARK_ACCENT : ACCENT_COLORS[color]
+}
+
+export function getAccentValue(settings: AppSettings, effectiveDark: boolean): string {
   return settings.accentColor === 'custom'
     ? settings.customColor
-    : ACCENT_COLORS[settings.accentColor]
+    : getPresetAccentValue(settings.accentColor, effectiveDark)
 }
 
 export function applySettingsToDocument(settings: AppSettings, effectiveDark: boolean): void {
+  const accent = getAccentValue(settings, effectiveDark)
   document.documentElement.dataset.theme = effectiveDark ? 'dark' : 'light'
   document.documentElement.lang = settings.language
   document.documentElement.dataset.textSize = settings.textSize
   document.documentElement.dataset.animations = String(settings.animations)
-  document.documentElement.style.setProperty('--accent-color', getAccentValue(settings))
+  document.documentElement.style.setProperty('--accent-color', accent)
+  document.documentElement.style.setProperty('--accent-contrast', getAccentContrast(accent))
 }

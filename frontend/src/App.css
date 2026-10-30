@@ -212,7 +212,6 @@ button:focus-visible, textarea:focus-visible {
 }
 
 .new-chat span { font-size: 25px; font-weight: 300; line-height: 1; }
-.new-chat:hover { background: #30343b; }
 .new-chat:active { transform: scale(.99); }
 
 .sidebar-label {
@@ -593,8 +592,7 @@ button:focus-visible, textarea:focus-visible {
   line-height: 1;
   transition: background 150ms ease, transform 150ms ease;
 }
-.send-button:not(:disabled):hover { background: #353941; }
-.send-button:disabled { border-color: #d4d3cf; background: #d4d3cf; color: #fff; }
+.send-button:disabled { border-color: #d4d3cf; background: #d4d3cf; color: var(--accent-contrast); }
 .send-spinner {
   width: 16px; height: 16px;
   border: 2px solid rgba(255,255,255,.5);
@@ -1450,7 +1448,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   --shadow-float: 0 18px 50px rgba(0, 0, 0, .24);
 }
 :root[data-theme="dark"] .topbar { background: rgba(26, 27, 29, .8); }
-:root[data-theme="dark"] .new-chat { color: #fff; }
 :root[data-theme="dark"] .welcome-symbol { background-image: url("/Yanka_logo_white.png"); }
 :root[data-theme="dark"] .message.user .message-content { background: #252629; border-color: var(--line); color: var(--ink); }
 :root[data-theme="dark"] .composer { background: rgba(31, 32, 34, .9); }
@@ -1837,7 +1834,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .message-avatar img {
   transition: transform .5s var(--ease-standard);
 }
-.message:hover .message-avatar img { transform: rotate(45deg); }
+@media (hover: hover) {
+  :root[data-animations="true"] .message:hover .message-avatar img { transform: rotate(45deg); }
+}
 
 .typing { gap: 5px; height: 26px; }
 .typing i {
@@ -2011,7 +2010,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   height: 20px;
   border-radius: 50%;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-contrast);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;

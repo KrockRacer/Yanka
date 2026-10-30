@@ -773,8 +773,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  padding: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top)) max(clamp(28px, 4vw, 54px), var(--safe-right)) max(clamp(28px, 4vw, 54px), var(--safe-bottom)) max(clamp(28px, 4vw, 54px), var(--safe-left));
-  padding-top: calc(max(clamp(28px, 4vw, 54px), var(--safe-top)) + env(safe-area-inset-top));
+  padding: max(clamp(28px, 4vw, 54px), var(--safe-top)) max(clamp(28px, 4vw, 54px), var(--safe-right)) max(clamp(28px, 4vw, 54px), var(--safe-bottom)) max(clamp(28px, 4vw, 54px), var(--safe-left));
   overflow: hidden;
   background: #171a1f;
   color: #fff;

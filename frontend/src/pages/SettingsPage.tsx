@@ -6,12 +6,12 @@ import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import {
-  ACCENT_COLORS,
+  getPresetAccentValue,
   PRESET_ACCENT_COLORS,
 } from '../lib/settings'
 
 export default function SettingsPage() {
-  const { settings, updateSettings } = useSettings()
+  const { settings, updateSettings, effectiveDark } = useSettings()
   const { user, displayName } = useAuth()
   const navigate = useNavigate()
   const [openSettingsMenu, setOpenSettingsMenu] = useState<'language' | 'textSize' | null>(null)
@@ -86,7 +86,7 @@ export default function SettingsPage() {
             <div className="accent-options" role="group" aria-label={t.accent}>
               {PRESET_ACCENT_COLORS.map((color) => (
                 <button key={color} type="button" className={`accent-option ${settings.accentColor === color ? 'selected' : ''}`} onClick={() => updateSettings({ accentColor: color })} aria-label={t[color === 'default' ? 'defaultColor' : color]} title={t[color === 'default' ? 'defaultColor' : color]}>
-                  <span style={{ backgroundColor: ACCENT_COLORS[color] }} />
+                  <span style={{ backgroundColor: getPresetAccentValue(color, effectiveDark) }} />
                   {t[color === 'default' ? 'defaultColor' : color]}
                 </button>
               ))}
