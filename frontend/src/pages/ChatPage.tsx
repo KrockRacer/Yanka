@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Code2, Lightbulb, Sparkles } from 'lucide-react'
+import { ArrowUp, Code2, Lightbulb, Sparkles, Square } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import AppTopbar from '../components/AppTopbar'
 import MessageContent from '../components/MessageContent'
@@ -81,6 +81,7 @@ export default function ChatPage() {
   const [newMessageIds, setNewMessageIds] = useState<ReadonlySet<string>>(() => new Set())
   const [showJump, setShowJump] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
+  const stopRequestedRef = useRef(false)
   const requestIdRef = useRef(0)
   const activeChatIdRef = useRef<string | null>(activeChat.id)
   const lastRequestRef = useRef<ChatRequestSnapshot | null>(null)
@@ -111,6 +112,29 @@ export default function ChatPage() {
       return next
     })
   }, [setNewMessageIds])
+
+  const resizeTextarea = useCallback(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+
+    textarea.style.height = 'auto'
+    const maxHeight = Number.parseFloat(window.getComputedStyle(textarea).maxHeight)
+    const nextHeight = Number.isFinite(maxHeight)
+      ? Math.min(textarea.scrollHeight, maxHeight)
+      : textarea.scrollHeight
+
+    textarea.style.height = `${nextHeight}px`
+    textarea.style.overflowY = textarea.scrollHeight > nextHeight ? 'auto' : 'hidden'
+  }, [])
+
+  useLayoutEffect(() => {
+    resizeTextarea()
+  }, [input, resizeTextarea])
+
+  useEffect(() => {
+    window.addEventListener('resize', resizeTextarea)
+    return () => window.removeEventListener('resize', resizeTextarea)
+  }, [resizeTextarea])
 
   const scheduleConversationScroll = useCallback((behavior: ScrollBehavior) => {
     if (!stickRef.current) return
@@ -162,6 +186,7 @@ export default function ChatPage() {
     activeChatIdRef.current = null
     controllerRef.current?.abort()
     controllerRef.current = null
+    stopRequestedRef.current = false
     cancelScheduledScroll()
     smoothScrollRef.current = false
     setNewMessageIds(new Set())
@@ -281,6 +306,7 @@ export default function ChatPage() {
     const isCurrent = () => isCurrentRequest(requestId, chatId)
     const assistantId = generateId()
 
+    stopRequestedRef.current = false
     setAnswerAnnouncement('')
     if (animateNewMessages) markNewMessage(assistantId)
 
@@ -324,7 +350,7 @@ export default function ChatPage() {
     }
 
     function abortForTimeout(phase: 'firstEvent' | 'overall') {
-      if (timeoutPhase) return
+      if (timeoutPhase || stopRequestedRef.current) return
       timeoutPhase = phase
       controller.abort()
     }
@@ -479,6 +505,31 @@ export default function ChatPage() {
       let chatError: ChatErrorState
 
       if (isAbortError(reason)) {
+        if (stopRequestedRef.current && !timeoutPhase) {
+          const stoppedChat: Conversation = answer.trim()
+            ? {
+                ...baseChat,
+                messages: [
+                  ...baseMessages,
+                  { id: assistantId, role: 'assistant', content: answer },
+                ],
+                updatedAt: Date.now(),
+              }
+            : baseChat
+
+          setActiveChat(stoppedChat)
+          setAnswerAnnouncement(t.answerStopped)
+          lastRequestRef.current = null
+          setCanRetry(false)
+
+          try {
+            await saveConversation(stoppedChat)
+          } catch {
+            // The partial answer stays visible even when saving fails.
+          }
+          return
+        }
+
         if (!timeoutPhase) return
         chatError = { kind: 'timeout', phase: timeoutPhase }
       } else if (reason instanceof TypeError) {
@@ -510,9 +561,16 @@ export default function ChatPage() {
       clearTimers()
       if (controllerRef.current === controller) {
         controllerRef.current = null
+        stopRequestedRef.current = false
         if (isCurrent()) setLoading(false)
       }
     }
+  }
+
+  function stopAnswer() {
+    if (!loading) return
+    stopRequestedRef.current = true
+    controllerRef.current?.abort()
   }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
@@ -715,7 +773,7 @@ export default function ChatPage() {
           </div>
         )}
 
-        <form className="composer" onSubmit={sendMessage}>
+        <form className="composer" onSubmit={sendMessage} aria-busy={loading}>
           <textarea
             ref={textareaRef}
             id="chat-message"
@@ -727,7 +785,8 @@ export default function ChatPage() {
               if (
                 event.key !== 'Enter' ||
                 event.shiftKey ||
-                event.nativeEvent.isComposing
+                event.nativeEvent.isComposing ||
+                !isFinePointer
               ) {
                 return
               }
@@ -743,15 +802,27 @@ export default function ChatPage() {
           />
 
           <div className="composer-footer">
-            <span className="composer-hint">{t.shiftEnter}</span>
-            <button
-              className="send-button"
-              type="submit"
-              disabled={loading || !input.trim()}
-              aria-label={t.send}
-            >
-              {loading ? <span className="send-spinner" /> : '↑'}
-            </button>
+            {isFinePointer && <span className="composer-hint">{t.shiftEnter}</span>}
+            {loading ? (
+              <button
+                className="send-button stop-button"
+                type="button"
+                onClick={stopAnswer}
+                aria-label={t.stop}
+                title={t.stop}
+              >
+                <Square size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                className="send-button"
+                type="submit"
+                disabled={!input.trim()}
+                aria-label={t.send}
+              >
+                <ArrowUp size={20} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </form>
 

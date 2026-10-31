@@ -487,56 +487,61 @@ button:focus-visible, textarea:focus-visible {
   display: flex;
   flex-direction: column;
   padding: 12px 14px 10px;
-  border: 1px solid #e2e1dd;
-  border-radius: 17px;
-  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--panel);
   box-shadow: 0 5px 24px rgba(23,26,31,.035);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .composer:focus-within {
-  border-color: #c5c4bf;
+  border-color: var(--line-strong);
   box-shadow: 0 0 0 3px rgba(23,26,31,.035);
 }
 .composer textarea {
   display: block;
   width: 100%;
   min-height: 30px;
-  max-height: 180px;
+  max-height: 200px;
   padding: 3px 5px;
-  resize: vertical;
+  overflow-y: hidden;
+  resize: none;
   border: 0;
   outline: 0;
   background: transparent;
-  color: #272b31;
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.6;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
 }
+.composer textarea::-webkit-scrollbar { width: 8px; }
+.composer textarea::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  background-clip: padding-box;
+}
+.composer textarea::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .composer textarea::placeholder { color: #92969d; }
-.composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.composer-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+.composer-hint { margin-right: auto; }
 .composer-hint, .disclaimer { color: #92969d; font-size: 11px; }
 .send-button {
   display: grid;
-  flex: 0 0 42px;
-  width: 42px;
-  height: 42px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
   place-items: center;
-  border: 1px solid #111419;
-  border-radius: 12px;
-  background: linear-gradient(145deg, #242830, #111419);
-  color: #fff;
-  font-size: 25px;
+  border: 1px solid var(--accent-color);
+  border-radius: 14px;
+  background: var(--accent-color);
+  color: var(--accent-contrast);
   line-height: 1;
   transition: background 150ms ease, transform 150ms ease;
 }
-.send-button:disabled { border-color: #d4d3cf; background: #d4d3cf; color: var(--accent-contrast); }
-.send-spinner {
-  width: 16px; height: 16px;
-  border: 2px solid rgba(255,255,255,.5);
-  border-top-color: #fff;
-  border-radius: 50%;
-  animation: yanka-spin .7s linear infinite;
-}
-@keyframes yanka-spin { to { transform: rotate(360deg); } }
+.send-button svg { display: block; }
+.send-button:disabled { opacity: .48; border-color: var(--accent-color); background: var(--accent-color); color: var(--accent-contrast); }
 .disclaimer { margin: 10px 0 0; text-align: center; line-height: 1.5; }
 .error-message {
   display: flex;
@@ -1390,7 +1395,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .message.user .message-content { padding: 11px 13px; }
   .composer-area { padding: 8px 10px max(10px, var(--safe-bottom)); }
   .composer { padding: 10px; border-radius: 16px; }
-  .composer textarea { font-size: 16px; }
+  .composer textarea { max-height: 140px; font-size: 16px; }
   .composer-hint { font-size: 10px; }
   .settings-page { padding: 24px 14px; }
   .settings-row { align-items: stretch; flex-direction: column; gap: 13px; padding: 18px 0; }
