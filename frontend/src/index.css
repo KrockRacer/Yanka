@@ -1,20 +1,20 @@
 
 :root {
   font-family: var(--font-sans);
-  color: #17191c;
-  background: #fafaf8;
+  color: var(--ink, #17191c);
+  background: var(--page, #fafaf8);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --color-bg: #fafaf8;
-  --color-surface: #ffffff;
-  --color-sidebar: #f4f4f1;
-  --color-text: #17191c;
-  --color-muted: #858991;
-  --color-border: #e7e7e4;
-  --color-accent: #17191c;
+  --color-bg: var(--page, #fafaf8);
+  --color-surface: var(--panel, #ffffff);
+  --color-sidebar: var(--sidebar, #f4f4f1);
+  --color-text: var(--ink, #17191c);
+  --color-muted: var(--muted, #858991);
+  --color-border: var(--line, #e7e7e4);
+  --color-accent: var(--accent-color, #17191c);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -43,6 +43,12 @@ button,
 input,
 textarea {
   font: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 button {

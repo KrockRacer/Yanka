@@ -18,24 +18,49 @@
 :root {
   --font-sans: "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --accent-contrast: #ffffff;
+  --page: #fafaf9;
+  --panel: rgba(255, 255, 255, 0.88);
+  --sidebar: #f5f5f3;
+  --ink: #17191d;
+  --muted: #666c75;
+  --line: #e5e5e2;
+  --line-strong: #d6d6d1;
+  --hover: #eeeeeb;
+  --selected: #eaeae6;
+  --black: #171a1f;
+  --accent-color: #17191d;
+  --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --shadow-soft: 0 8px 28px rgba(18, 20, 24, .045);
+  --shadow-float: 0 18px 50px rgba(18, 20, 24, .09);
+  --ease-standard: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: light;
   font-family: var(--font-sans);
-  color: #171a1f;
-  background: #fbfaf8;
+  color: var(--ink);
+  background: var(--page);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
 
-  --page: #fbfaf8;
-  --panel: #ffffff;
-  --sidebar: #fdfcfb;
-  --ink: #171a1f;
-  --muted: #858a92;
-  --line: #e8e7e4;
-  --line-strong: #deddd9;
-  --hover: #f2f1ee;
-  --selected: #efeeeb;
-  --black: #171a1f;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #171819;
+  --panel: rgba(31, 32, 34, .92);
+  --sidebar: #1c1d1f;
+  --ink: #f4f4f2;
+  --muted: #a0a3a8;
+  --line: #353638;
+  --line-strong: #484a4d;
+  --hover: #292a2c;
+  --selected: #2b2c2e;
+  --black: #f2f2ef;
+  --shadow-soft: 0 8px 28px rgba(0, 0, 0, .12);
+  --shadow-float: 0 18px 50px rgba(0, 0, 0, .24);
 }
 
 * { box-sizing: border-box; }
@@ -51,6 +76,33 @@ body {
   min-height: 100vh;
   background: var(--page);
   font-optical-sizing: auto;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 46%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 46%, transparent);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 66%, transparent);
+  background-clip: padding-box;
 }
 
 button, textarea, input, select { font-family: inherit; }
@@ -208,7 +260,7 @@ button:focus-visible, textarea:focus-visible {
 
 .sidebar-label {
   margin: 30px 12px 12px;
-  color: #858a92;
+  color: var(--muted);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .7px;
@@ -375,7 +427,7 @@ button:focus-visible, textarea:focus-visible {
 }
 .eyebrow {
   margin: 0 0 12px;
-  color: #81868e;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.7px;
@@ -523,7 +575,7 @@ button:focus-visible, textarea:focus-visible {
   background-clip: padding-box;
 }
 .composer textarea::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-.composer textarea::placeholder { color: #92969d; }
+.composer textarea::placeholder { color: var(--muted); }
 .composer-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
 .composer-hint { margin-right: auto; }
 .composer-hint, .disclaimer { color: #92969d; font-size: 11px; }
@@ -838,24 +890,6 @@ button:focus-visible, textarea:focus-visible {
 }
 
 /* Settings preferences are stored locally in the browser */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #17191c;
-  --panel: #202226;
-  --sidebar: #1b1d20;
-  --ink: #f2f2ef;
-  --muted: #a1a5ac;
-  --line: #34363a;
-  --line-strong: #45474b;
-  --hover: #2b2d31;
-  --selected: #2b2d31;
-  --black: #f2f2ef;
-}
-
-:root[data-theme="dark"] .topbar {
-  background: rgba(32, 34, 38, 0.92);
-}
-
 :root[data-theme="dark"] .settings-segmented {
   background: #292b2f;
   border-color: var(--line);
@@ -1041,11 +1075,6 @@ button:focus-visible, textarea:focus-visible {
 
 
 /* Accent color selector */
-:root {
-  --accent-color: #171a1f;
-  --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
-}
-
 .new-chat,
 .top-new-chat,
 .send-button,
@@ -1157,28 +1186,6 @@ button:focus-visible, textarea:focus-visible {
 /* =========================================================
    Yanka design-system polish — responsive, accessible, fluid
    ========================================================= */
-:root {
-  --page: #fafaf9;
-  --panel: rgba(255, 255, 255, 0.88);
-  --sidebar: #f5f5f3;
-  --ink: #17191d;
-  --muted: #777d86;
-  --line: #e5e5e2;
-  --line-strong: #d6d6d1;
-  --hover: #eeeeeb;
-  --selected: #eaeae6;
-  --accent-color: #17191d;
-  --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 26px;
-  --shadow-soft: 0 8px 28px rgba(18, 20, 24, .045);
-  --shadow-float: 0 18px 50px rgba(18, 20, 24, .09);
-  --ease-standard: cubic-bezier(.2, .8, .2, 1);
-  color-scheme: light;
-}
-
 html { font-size: 16px; text-size-adjust: 100%; }
 body {
   font-family: var(--font-sans);
@@ -1343,21 +1350,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .settings-back:hover { background: var(--hover); }
 
 /* Dark appearance uses the same tokens everywhere */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #171819;
-  --panel: rgba(31, 32, 34, .92);
-  --sidebar: #1c1d1f;
-  --ink: #f4f4f2;
-  --muted: #a0a3a8;
-  --line: #353638;
-  --line-strong: #484a4d;
-  --hover: #292a2c;
-  --selected: #2b2c2e;
-  --shadow-soft: 0 8px 28px rgba(0, 0, 0, .12);
-  --shadow-float: 0 18px 50px rgba(0, 0, 0, .24);
-}
-:root[data-theme="dark"] .topbar { background: rgba(26, 27, 29, .8); }
+:root[data-theme="dark"] .topbar { background: var(--sidebar); }
 :root[data-theme="dark"] .welcome-symbol { background-image: url("/Yanka_logo_white.png"); }
 :root[data-theme="dark"] .message.user .message-content { background: #252629; border-color: var(--line); color: var(--ink); }
 :root[data-theme="dark"] .composer { background: rgba(31, 32, 34, .9); }

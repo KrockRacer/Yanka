@@ -465,7 +465,7 @@
   align-self: flex-end;
   border-bottom-right-radius: 5px;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .preview-bubble.assistant {
@@ -520,7 +520,7 @@
   margin-left: auto;
   border-radius: 12px;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-contrast);
   font-style: normal;
 }
 
@@ -600,7 +600,7 @@
   margin: 0 auto clamp(56px, 8vw, 100px);
   border-radius: 28px;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .landing-cta h2 {
@@ -612,16 +612,16 @@
 .landing-cta p {
   max-width: 560px;
   margin: 0;
-  color: color-mix(in srgb, #fff 74%, transparent);
+  color: color-mix(in srgb, var(--accent-contrast) 82%, transparent);
   font-size: 13px;
   line-height: 1.6;
 }
 
 .landing-cta .button-primary {
   flex: 0 0 auto;
-  border-color: #fff;
-  background: #fff;
-  color: #171a1f;
+  border-color: var(--accent-contrast);
+  background: var(--accent-contrast);
+  color: var(--accent-color);
   box-shadow: none;
 }
 
@@ -701,7 +701,7 @@
 }
 
 .not-found-code {
-  color: color-mix(in srgb, var(--accent-color) 22%, var(--page));
+  color: var(--muted);
   font-size: clamp(92px, 16vw, 190px);
   font-weight: 700;
   line-height: .8;
@@ -889,6 +889,7 @@
 
 .auth-form-page h1 {
   margin: 8px 0 10px;
+  color: var(--ink);
   font-size: clamp(27px, 3.2vw, 34px);
   line-height: 1.08;
   letter-spacing: -.045em;
@@ -967,8 +968,13 @@
   border-radius: 9px;
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
   transform: translateY(-50%);
+}
+
+.auth-password-toggle svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.9;
 }
 
 .auth-password-toggle:hover {
@@ -1153,7 +1159,7 @@
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-contrast);
   font-weight: 700;
 }
 
@@ -1229,7 +1235,7 @@
 .sidebar-login {
   border: 1px solid var(--accent-color);
   background: var(--accent-color);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .sidebar-register {
@@ -2481,7 +2487,7 @@
   font-weight: 700;
   letter-spacing: .04em;
 }
-.language-switch-option.selected .language-switch-code { background: var(--accent-color); color: #fff; }
+.language-switch-option.selected .language-switch-code { background: var(--accent-color); color: var(--accent-contrast); }
 .language-switch-check { margin-left: auto; color: var(--accent-color); font-size: 15px; font-weight: 700; }
 
 /* в мобильном меню список раскрывается внутри панели, а не поверх */

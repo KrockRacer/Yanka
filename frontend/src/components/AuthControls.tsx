@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 
 type FieldProps = {
   id: string
@@ -76,9 +77,10 @@ export function PasswordField({
           type="button"
           className="auth-password-toggle"
           aria-label={visible ? hideLabel : showLabel}
+          aria-pressed={visible}
           onClick={() => setVisible((current) => !current)}
         >
-          {visible ? '◌' : '◉'}
+          {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
         </button>
       </span>
     </label>
