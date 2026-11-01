@@ -7,7 +7,7 @@ export type AppSettings = {
   animations: boolean
   language: Language
   customColor: string
-  accentColor: 'default' | 'blue' | 'green' | 'yellow' | 'pink' | 'orange' | 'purple' | 'black' | 'custom'
+  accentColor: 'default' | 'blue' | 'green' | 'yellow' | 'pink' | 'orange' | 'purple' | 'red' | 'black' | 'custom'
 }
 
 export type PresetAccentColor = Exclude<AppSettings['accentColor'], 'custom' | 'default'>
@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 }
 
 export const PRESET_ACCENT_COLORS: PresetAccentColor[] = [
-  'yellow', 'blue', 'green', 'pink', 'orange', 'purple', 'black',
+  'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'green', 'black',
 ]
 
 export const ACCENT_COLORS: Record<AppSettings['accentColor'], string> = {
@@ -38,6 +38,7 @@ export const ACCENT_COLORS: Record<AppSettings['accentColor'], string> = {
   pink: '#ec4899',
   orange: '#f97316',
   purple: '#a855f7',
+  red: '#dc2626',
   black: '#171a1f',
 }
 

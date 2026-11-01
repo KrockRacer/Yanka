@@ -1444,7 +1444,7 @@
 
 .profile-badge {
   padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--accent-color) 22%, var(--line));
+  border: 1px solid var(--accent-line);
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent-color) 8%, var(--panel));
   color: var(--ink);
@@ -2449,9 +2449,9 @@
 .language-switch-globe { width: 16px; height: 16px; color: var(--muted); stroke-width: 1.5; }
 .language-switch-chevron { width: 15px; height: 15px; color: var(--muted); stroke-width: 1.8; transition: transform .22s var(--ease-standard); }
 .language-switch.open .language-switch-chevron { transform: rotate(180deg); }
-.language-switch-trigger:hover { background: var(--hover); border-color: color-mix(in srgb, var(--accent-color) 35%, var(--line-strong)); }
-.language-switch.open .language-switch-trigger { border-color: var(--accent-color); box-shadow: 0 0 0 4px var(--accent-ring); }
-.language-switch-trigger:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.language-switch-trigger:hover { background: var(--hover); border-color: var(--accent-line); }
+.language-switch.open .language-switch-trigger { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-ring); }
+.language-switch-trigger:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--accent-ring); }
 
 .language-switch-list {
   position: absolute;
@@ -2500,7 +2500,7 @@
   letter-spacing: .04em;
 }
 .language-switch-option.selected .language-switch-code { background: var(--accent-color); color: var(--accent-contrast); }
-.language-switch-check { margin-left: auto; color: var(--accent-color); font-size: 15px; font-weight: 700; }
+.language-switch-check { margin-left: auto; color: var(--accent-line); font-size: 15px; font-weight: 700; }
 
 /* в мобильном меню список раскрывается внутри панели, а не поверх */
 .public-mobile-language .language-switch-trigger { min-height: 44px; border-radius: 12px; }
