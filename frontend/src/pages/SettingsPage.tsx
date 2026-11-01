@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import AppTopbar from '../components/AppTopbar'
 import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
@@ -91,11 +90,8 @@ export default function SettingsPage() {
 
   return (
     <>
-      <AppTopbar title={t.settings} />
-
-      <section className="settings-page pref-page" aria-labelledby="settings-title">
-        <header className="pref-header">
-          <p className="eyebrow">{t.personalize}</p>
+      <section className="settings-page" aria-labelledby="settings-title">
+        <header className="settings-heading">
           <h1 id="settings-title">{t.settings}</h1>
           <p>{t.appearance}</p>
         </header>

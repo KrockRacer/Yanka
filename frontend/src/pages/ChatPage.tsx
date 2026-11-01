@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp, Code2, Lightbulb, Sparkles, Square } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import AppTopbar from '../components/AppTopbar'
 import MessageContent from '../components/MessageContent'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
@@ -628,35 +627,27 @@ export default function ChatPage() {
 
   if (notFound) {
     return (
-      <>
-        <AppTopbar title={pageText.chatNotFoundTitle} />
-        <div className="chat-not-found">
-          <span aria-hidden="true">◷</span>
-          <h1>{pageText.chatNotFoundTitle}</h1>
-          <p>{pageText.chatNotFoundText}</p>
-          <Link className="button-primary" to="/chat">{pageText.chatNew}</Link>
-        </div>
-      </>
+      <div className="chat-not-found">
+        <span aria-hidden="true">◷</span>
+        <h1>{pageText.chatNotFoundTitle}</h1>
+        <p>{pageText.chatNotFoundText}</p>
+        <Link className="button-primary" to="/chat">{pageText.chatNew}</Link>
+      </div>
     )
   }
 
   if (loadingChat) {
     return (
-      <>
-        <AppTopbar />
-        <div className="chat-loading" role="status" aria-live="polite">
-          <img src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'} alt="" />
-          <span>{t.chatLoading}</span>
-          <i />
-        </div>
-      </>
+      <div className="chat-loading" role="status" aria-live="polite">
+        <img src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'} alt="" />
+        <span>{t.chatLoading}</span>
+        <i />
+      </div>
     )
   }
 
   return (
     <>
-      <AppTopbar title={activeChat.title || undefined} />
-
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {answerAnnouncement}
       </div>

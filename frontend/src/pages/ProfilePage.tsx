@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import AppTopbar from '../components/AppTopbar'
 import DeleteAccountDialog from '../components/DeleteAccountDialog'
 import LanguageSwitch from '../components/LanguageSwitch'
 import ProfileAvatar from '../components/ProfileAvatar'
@@ -219,11 +218,8 @@ export default function ProfilePage() {
 
   return (
     <>
-      <AppTopbar title={text.profileTitle} />
-
       <section className="account-page profile-page">
         <div className="settings-heading">
-          <p className="eyebrow">{text.navProfile}</p>
           <h1>{text.profileTitle}</h1>
           <p>{text.profileSubtitle}</p>
         </div>

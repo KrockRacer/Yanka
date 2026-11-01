@@ -89,8 +89,14 @@ body {
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 ::-webkit-scrollbar-track,
@@ -154,8 +160,7 @@ button:focus-visible, textarea:focus-visible {
   min-width: 0;
 }
 
-.sidebar-collapse,
-.sidebar-expand-button {
+.sidebar-collapse {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -172,17 +177,9 @@ button:focus-visible, textarea:focus-visible {
   transition: background 160ms ease, color 160ms ease;
 }
 
-.sidebar-collapse:hover,
-.sidebar-expand-button:hover {
+.sidebar-collapse:hover {
   background: var(--hover);
   color: var(--ink);
-}
-
-.sidebar-expand-button {
-  display: none;
-  flex-basis: 38px;
-  width: 38px;
-  height: 38px;
 }
 
 @media (min-width: 901px) {
@@ -193,10 +190,6 @@ button:focus-visible, textarea:focus-visible {
     border-right-width: 0;
     opacity: 0;
     pointer-events: none;
-  }
-
-  .app-shell.sidebar-collapsed .sidebar-expand-button {
-    display: inline-flex;
   }
 }
 
@@ -283,7 +276,7 @@ button:focus-visible, textarea:focus-visible {
   margin-top: 1px;
   padding: 2px 0;
   scrollbar-width: thin;
-  scrollbar-color: #d9d8d4 transparent;
+  scrollbar-color: color-mix(in srgb, var(--muted) 46%, transparent) transparent;
 }
 
 .history-item {
@@ -371,7 +364,7 @@ button:focus-visible, textarea:focus-visible {
   color: #737982;
   font-size: 12px;
 }
-/* Chat area and top bar */
+/* Chat area */
 .chat-panel {
   display: flex;
   flex: 1 1 0;
@@ -380,28 +373,6 @@ button:focus-visible, textarea:focus-visible {
   min-height: 0;
   height: 100%;
   background: var(--page);
-}
-.topbar {
-  display: flex;
-  flex: 0 0 70px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 16px;
-  min-width: 0;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(255,255,255,.78);
-}
-.mobile-brand { display: none; }
-.topbar-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Conversation scroller */
@@ -414,7 +385,7 @@ button:focus-visible, textarea:focus-visible {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #d9d8d4 transparent;
+  scrollbar-color: color-mix(in srgb, var(--muted) 46%, transparent) transparent;
 }
 .conversation-empty { display: flex; align-items: center; justify-content: center; }
 
@@ -654,7 +625,6 @@ button:focus-visible, textarea:focus-visible {
 /* Responsive layout */
 @media (max-width: 900px) {
   .sidebar { display: none; }
-  .topbar { flex-basis: 64px; padding-inline: 16px; }
   .brand { gap: 9px; font-size: 22px; }
   .brand-logo { width: 48px; height: 48px; flex-basis: 48px; }
   .welcome { padding-inline: 24px; }
@@ -665,9 +635,6 @@ button:focus-visible, textarea:focus-visible {
 
 @media (max-width: 680px) {
   .sidebar { display: none; }
-  .topbar { flex-basis: 60px; padding: 0 13px; }
-  .mobile-brand { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-  .mobile-brand .brand-logo { width: 30px; height: 30px; flex-basis: 30px; }
   .welcome { padding: 28px 17px 22px; }
   .welcome-symbol { width: 48px; height: 48px; }
   .welcome h1 { font-size: 26px; }
@@ -686,8 +653,6 @@ button:focus-visible, textarea:focus-visible {
 }
 
 @media (max-width: 390px) {
-  .mobile-brand strong { display: none; }
-  .topbar { gap: 8px; padding: 0 9px; }
   .welcome h1 { font-size: 23px; }
 }
 
@@ -734,19 +699,8 @@ button:focus-visible, textarea:focus-visible {
   font-size: 17px;
 }
 
-.settings-page {
-  width: min(780px, 100%);
-  margin: 0 auto;
-  padding: 54px 32px 40px;
-  overflow-y: auto;
-}
-
 .settings-heading {
-  margin-bottom: 28px;
-}
-
-.settings-heading .eyebrow {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 
 .settings-heading h1 {
@@ -939,10 +893,6 @@ button:focus-visible, textarea:focus-visible {
 :root[data-text-size="large"] .message-content { font-size: 17px; }
 
 @media (max-width: 680px) {
-  .settings-page {
-    padding: 30px 16px 28px;
-  }
-
   .settings-heading h1 {
     font-size: 27px;
   }
@@ -1081,7 +1031,6 @@ button:focus-visible, textarea:focus-visible {
 
 /* Accent color selector */
 .new-chat,
-.top-new-chat,
 .send-button,
 .settings-switch.on {
   background: var(--accent-color);
@@ -1090,14 +1039,12 @@ button:focus-visible, textarea:focus-visible {
 }
 
 .new-chat:hover,
-.top-new-chat:hover,
 .send-button:not(:disabled):hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
 
 .new-chat:active,
-.top-new-chat:active,
 .send-button:not(:disabled):active {
   background: var(--accent-active);
   border-color: var(--accent-active);
@@ -1246,15 +1193,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .settings-nav.active { color: var(--ink); background: var(--selected); border-color: var(--accent-line); }
 
 .chat-panel { min-height: 0; background: var(--page); }
-.topbar {
-  position: relative;
-  z-index: 3;
-  flex-basis: 68px;
-  padding-inline: clamp(14px, 2.2vw, 30px);
-  padding-top: env(safe-area-inset-top);
-  background: var(--panel);
-  border-color: var(--line);
-}
 
 .conversation { overscroll-behavior-y: contain; scroll-padding-bottom: 24px; }
 .welcome { width: min(760px, 100%); padding: clamp(28px, 5vh, 58px) clamp(16px, 3vw, 32px); animation: yanka-enter .42s var(--ease-standard) both; }
@@ -1274,7 +1212,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .suggestions button:active { transform: translateY(-1px) scale(.99); }
 .suggestions button > span { color: var(--ink); }
 
-.message-list { width: min(980px, 100%); padding: clamp(20px, 3vw, 36px) clamp(14px, 3vw, 34px) 20px; }
+.message-list { width: min(980px, 100%); padding: calc(clamp(16px, 3vw, 28px) + var(--safe-top)) clamp(14px, 3vw, 34px) 20px; }
 .message { gap: 12px; margin-bottom: clamp(20px, 3vh, 30px); }
 .message-avatar {
   display: flex; flex: 0 0 36px; align-items: flex-start; justify-content: center;
@@ -1329,9 +1267,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .disclaimer { font-size: 11px; }
 
 /* Settings: structured rows, clear hierarchy, no oversized gaps */
-.settings-page { width: min(1000px, 100%); padding: clamp(24px, 4vw, 44px) clamp(14px, 3vw, 32px) 36px; }
-.settings-heading { margin-bottom: 24px; }
-.settings-heading .eyebrow { font-size: 10px; letter-spacing: .12em; }
 .settings-heading h1 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -.04em; }
 .settings-heading > p:last-child { margin-top: 0; max-width: 620px; }
 .settings-card {
@@ -1363,7 +1298,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .settings-back:hover { background: var(--hover); }
 
 /* Dark appearance uses the same tokens everywhere */
-:root[data-theme="dark"] .topbar { background: var(--sidebar); }
 :root[data-theme="dark"] .welcome-symbol { background-image: url("/Yanka_logo_white.png"); }
 :root[data-theme="dark"] .message.user .message-content { background: #252629; border-color: var(--line); color: var(--ink); }
 :root[data-theme="dark"] .composer { background: rgba(31, 32, 34, .9); }
@@ -1389,21 +1323,17 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 @media (max-width: 680px) {
   .sidebar { display: none; }
-  .topbar { flex-basis: 58px; padding-inline: 12px; gap: 8px; }
-  .mobile-brand { display: flex; }
-  .mobile-brand .brand-logo { width: 30px; height: 30px; flex-basis: 30px; }
-  .message-list { padding: 20px 13px 12px; }
+  .message-list { padding-bottom: 12px; }
   .message { gap: 9px; }
   .message-avatar { width: 30px; height: 30px; flex-basis: 30px; }
   .message-avatar img { width: 28px; height: 28px; }
   .message-body { max-width: calc(100% - 39px); }
-  .message.user .message-body { max-width: 88%; }
+  .message.user .message-body { max-width: 86%; }
   .message.user .message-content { padding: 11px 13px; }
   .composer-area { padding: 8px 10px max(10px, var(--safe-bottom)); }
   .composer { padding: 10px; border-radius: 16px; }
   .composer textarea { max-height: 140px; font-size: 16px; }
   .composer-hint { font-size: 10px; }
-  .settings-page { padding: 24px 14px; }
   .settings-row { align-items: stretch; flex-direction: column; gap: 13px; padding: 18px 0; }
   .settings-copy { flex: 0 1 auto; }
   .settings-theme-options { width: 100%; }
@@ -1421,32 +1351,46 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .accent-options { width: 100%; max-width: none; justify-content: flex-start; }
 }
 @media (max-width: 380px) {
-  .mobile-brand strong { display: none; }
   .settings-theme-options { gap: 5px; }
   .settings-theme-options button { font-size: 10px; }
   .accent-option, .accent-custom { padding-inline: 9px; font-size: 11px; }
   .message-content { font-size: 13px; }
 }
-/* Mobile navigation drawer keeps chat history and settings reachable */
-.mobile-menu-button { display: none; }
+/* Floating navigation controls stay clear of content and safe areas */
+.mobile-menu-fab,
+.sidebar-expand-fab {
+  position: fixed;
+  z-index: 26;
+  top: calc(14px + var(--safe-top));
+  left: calc(14px + var(--safe-left));
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--panel));
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+  transition: transform 160ms var(--ease-standard), background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease, visibility 160ms ease;
+}
+.sidebar-expand-fab { width: 40px; height: 40px; border-radius: 12px; }
+.mobile-menu-fab:hover,
+.sidebar-expand-fab:hover { background: var(--hover); border-color: var(--accent-line); }
+.mobile-menu-fab:active,
+.sidebar-expand-fab:active { transform: scale(.96); }
+.mobile-menu-fab:focus-visible,
+.sidebar-expand-fab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 5px var(--accent-ring); }
 .mobile-sidebar-backdrop { display: none; }
 @media (max-width: 900px) {
-  .mobile-menu-button {
-    display: flex;
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 4px;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--panel);
-    color: var(--ink);
+  .mobile-menu-fab { display: inline-flex; }
+  .app-shell.drawer-open .mobile-menu-fab {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
   }
-  .mobile-menu-button span { width: 16px; height: 1.5px; border-radius: 2px; background: currentColor; }
   .sidebar.mobile-open {
     position: fixed;
     z-index: 30;
@@ -1480,8 +1424,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
   }
-  .mobile-brand { display: none; }
-  .topbar { gap: 10px; }
+}
+@media (min-width: 901px) {
+  .sidebar-expand-fab { display: inline-flex; }
 }
 @keyframes yanka-drawer-in { from { opacity: .7; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
 
@@ -1542,19 +1487,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .settings-dropdown-menu, .accent-picker-menu { right: auto; left: 0; }
 }
 
-@media (max-width: 900px) {
-  .topbar {
-    flex-basis: calc(64px + var(--safe-top));
-    padding-top: var(--safe-top);
-  }
-}
-
-@media (max-width: 680px) {
-  .topbar {
-    flex-basis: calc(58px + var(--safe-top));
-  }
-}
-
 @media (pointer: coarse) {
   .history-select,
   .history-delete {
@@ -1580,8 +1512,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
     min-height: 44px;
   }
 
-  .sidebar-collapse,
-  .sidebar-expand-button {
+  .sidebar-collapse {
     flex-basis: 44px;
     width: 44px;
     height: 44px;
@@ -1589,12 +1520,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 
 @media (max-width: 900px) {
-  .topbar {
-    padding-right: max(clamp(12px, 2.2vw, 30px), var(--safe-right));
-    padding-left: max(clamp(12px, 2.2vw, 30px), var(--safe-left));
-  }
-
   .message-list {
+    padding-top: calc(64px + var(--safe-top));
     padding-right: max(clamp(14px, 3vw, 34px), var(--safe-right));
     padding-left: max(clamp(14px, 3vw, 34px), var(--safe-left));
   }
@@ -1602,13 +1529,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .composer-area {
     padding-right: max(clamp(10px, 2.5vw, 28px), var(--safe-right));
     padding-left: max(clamp(10px, 2.5vw, 28px), var(--safe-left));
-  }
-
-  .settings-page,
-  .account-page,
-  .history-page {
-    padding-right: max(clamp(14px, 3vw, 32px), var(--safe-right));
-    padding-left: max(clamp(14px, 3vw, 32px), var(--safe-left));
   }
 
   .sidebar.mobile-open {
@@ -1623,24 +1543,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
     padding-left: max(16px, var(--safe-left));
   }
 
-  .topbar {
-    flex-basis: calc(68px + var(--safe-top));
-    padding-top: var(--safe-top);
-    padding-right: max(clamp(14px, 2.2vw, 30px), var(--safe-right));
-  }
-
   .message-list {
     padding-right: max(clamp(14px, 3vw, 34px), var(--safe-right));
   }
 
   .composer-area {
     padding-right: max(clamp(10px, 2.5vw, 28px), var(--safe-right));
-  }
-
-  .settings-page,
-  .account-page,
-  .history-page {
-    padding-right: max(clamp(14px, 3vw, 32px), var(--safe-right));
   }
 }
 
@@ -1858,7 +1766,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 @media (hover: none) {
   .history-select:active,
   .new-chat:active,
-  .mobile-menu-button:active,
+  .mobile-menu-fab:active,
+  .sidebar-expand-fab:active,
   .public-button:active,
   .public-menu-button:active {
     transform: scale(.97);
@@ -2063,26 +1972,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-
-.settings-page.pref-page {
-  width: min(760px, 100%);
-  padding: clamp(24px, 4vw, 44px) clamp(16px, 3vw, 28px) 40px;
-}
-
-.pref-header { margin-bottom: 20px; }
-.pref-header h1 {
-  margin: 7px 0 8px;
-  font-size: clamp(28px, 4vw, 38px);
-  line-height: 1.08;
-  letter-spacing: -.045em;
-}
-.pref-header > p:last-child {
-  max-width: 560px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.6;
 }
 
 .pref-account {
@@ -2584,7 +2473,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 
 @media (max-width: 620px) {
-  .settings-page.pref-page { padding: 20px 14px 32px; }
   .pref-account { flex-direction: column; align-items: flex-start; gap: 10px; }
   .pref-account a { align-self: flex-start; }
   .pref-card { padding: 16px; border-radius: 18px; }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Menu, PanelLeftOpen } from 'lucide-react'
 import { Outlet, useLocation } from 'react-router-dom'
 import GuestMigrationDialog from '../components/GuestMigrationDialog'
 import Sidebar from '../components/Sidebar'
@@ -176,6 +177,32 @@ export default function AppLayout() {
         />
 
         <button
+          id="mobile-menu-button"
+          className="mobile-menu-fab"
+          type="button"
+          aria-label={text.openMenu}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="app-sidebar"
+          onClick={openMobileMenu}
+        >
+          <Menu size={22} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+
+        {effectiveCollapsed && (
+          <button
+            className="sidebar-expand-fab"
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={text.expandSidebar}
+            title={text.expandSidebar}
+            aria-controls="app-sidebar"
+            aria-expanded={false}
+          >
+            <PanelLeftOpen size={19} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        )}
+
+        <button
           className="mobile-sidebar-backdrop"
           type="button"
           tabIndex={-1}
@@ -190,14 +217,7 @@ export default function AppLayout() {
           inert={mobileMenuOpen}
           aria-hidden={mobileMenuOpen || undefined}
         >
-          <Outlet
-            context={{
-              openMobileMenu,
-              mobileMenuOpen,
-              sidebarCollapsed: effectiveCollapsed,
-              toggleSidebar,
-            }}
-          />
+          <Outlet />
         </section>
 
         <GuestMigrationDialog />
