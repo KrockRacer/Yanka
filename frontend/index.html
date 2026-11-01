@@ -22,7 +22,7 @@
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
           var dark = settings.theme === 'dark' || (settings.theme !== 'light' && prefersDark);
           var accents = {
-            default: dark ? '#f4f4f2' : '#171a1f',
+            default: '#eab308',
             blue: '#315efb',
             green: '#00a884',
             yellow: '#eab308',
@@ -69,7 +69,7 @@
             if (cw >= cb) {
               return '#ffffff';
             }
-            return '#171a1f';
+            return '#17191d';
           }
 
           root.dataset.theme = dark ? 'dark' : 'light';

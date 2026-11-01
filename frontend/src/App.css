@@ -17,7 +17,7 @@
 
 :root {
   --font-sans: "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --accent-contrast: #ffffff;
+  --accent-contrast: #17191d;
   --page: #fafaf9;
   --panel: rgba(255, 255, 255, 0.88);
   --sidebar: #f5f5f3;
@@ -28,8 +28,11 @@
   --hover: #eeeeeb;
   --selected: #eaeae6;
   --black: #171a1f;
-  --accent-color: #17191d;
+  --accent-color: #eab308;
+  --accent-hover: color-mix(in srgb, var(--accent-color) 86%, #000);
+  --accent-active: color-mix(in srgb, var(--accent-color) 72%, #000);
   --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent-color) 24%, transparent);
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
@@ -1087,7 +1090,15 @@ button:focus-visible, textarea:focus-visible {
 .new-chat:hover,
 .top-new-chat:hover,
 .send-button:not(:disabled):hover {
-  filter: brightness(1.12);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.new-chat:active,
+.top-new-chat:active,
+.send-button:not(:disabled):active {
+  background: var(--accent-active);
+  border-color: var(--accent-active);
 }
 
 .settings-nav.active,
@@ -1216,9 +1227,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   background: var(--accent-color);
   border-color: var(--accent-color);
   box-shadow: 0 3px 10px color-mix(in srgb, var(--accent-color) 12%, transparent);
-  transition: transform 180ms var(--ease-standard), filter 180ms ease, box-shadow 180ms ease;
+  transition: transform 180ms var(--ease-standard), background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
-.new-chat:hover { filter: brightness(1.12); box-shadow: 0 7px 18px color-mix(in srgb, var(--accent-color) 17%, transparent); }
+.new-chat:hover { background: var(--accent-hover); border-color: var(--accent-hover); box-shadow: 0 7px 18px color-mix(in srgb, var(--accent-color) 17%, transparent); }
 .new-chat:active { transform: scale(.985); }
 .sidebar-label { margin: 26px 10px 10px; }
 .chat-history { flex: 1 1 auto; max-height: none; overscroll-behavior: contain; }
@@ -1303,14 +1314,14 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   -webkit-backdrop-filter: blur(20px) saturate(1.25);
   box-shadow: 0 8px 32px rgba(20, 22, 26, .045);
 }
-.composer:focus-within { border-color: color-mix(in srgb, var(--accent-color) 40%, var(--line-strong)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color) 8%, transparent), 0 8px 32px rgba(20,22,26,.04); }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent-color) 40%, var(--line-strong)); box-shadow: 0 0 0 3px var(--accent-ring), 0 8px 32px rgba(20,22,26,.04); }
 .composer textarea { font-size: 14px; resize: none; }
 .send-button {
   width: 44px; height: 44px; flex-basis: 44px; min-width: 44px; min-height: 44px;
   border-radius: 14px; background: var(--accent-color); border-color: var(--accent-color);
-  transition: transform 180ms var(--ease-standard), filter 180ms ease, opacity 180ms ease;
+  transition: transform 180ms var(--ease-standard), background 180ms ease, border-color 180ms ease, opacity 180ms ease;
 }
-.send-button:not(:disabled):hover { filter: brightness(1.12); transform: translateY(-1px); }
+.send-button:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent-hover); transform: translateY(-1px); }
 .send-button:not(:disabled):active { transform: scale(.96); }
 .send-button:disabled { opacity: .48; background: var(--accent-color); border-color: var(--accent-color); }
 .disclaimer { font-size: 11px; }
@@ -1741,7 +1752,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .typing i:nth-child(2) { animation-delay: .14s; }
 .typing i:nth-child(3) { animation-delay: .28s; }
 
-.send-button { transition: transform 180ms var(--ease-standard), filter 180ms ease, opacity 180ms ease, box-shadow 180ms ease; }
+.send-button { transition: transform 180ms var(--ease-standard), background 180ms ease, border-color 180ms ease, opacity 180ms ease, box-shadow 180ms ease; }
 .send-button:not(:disabled):hover { box-shadow: 0 6px 16px color-mix(in srgb, var(--accent-color) 28%, transparent); }
 
 @keyframes yanka-msg-in {
@@ -1949,7 +1960,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .settings-dropdown-trigger,
 .accent-picker-trigger { min-height: 46px; border-radius: 14px; }
 .settings-dropdown-trigger:focus-visible,
-.accent-picker-trigger:focus-visible { box-shadow: 0 0 0 4px var(--accent-soft); }
+.accent-picker-trigger:focus-visible { box-shadow: 0 0 0 4px var(--accent-ring); }
 
 /* наведение только там, где есть мышь (на телефоне не залипает) */
 @media (hover: hover) {
@@ -1957,7 +1968,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .settings-theme-options button.selected:hover { border-color: var(--accent-color); }
   .accent-option:hover,
   .accent-custom:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(20, 22, 26, .07); }
-  .settings-switch:hover { filter: brightness(1.06); }
+  .settings-switch:hover { border-color: var(--line-strong); }
+  .settings-switch.on:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 }
 @media (hover: none) {
   .settings-theme-options button:active { transform: scale(.97); }

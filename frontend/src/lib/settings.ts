@@ -1,6 +1,7 @@
 import type { Language } from '../i18n'
 
 export type AppSettings = {
+  version: number
   theme: 'system' | 'light' | 'dark'
   textSize: 'small' | 'medium' | 'large'
   animations: boolean
@@ -9,27 +10,27 @@ export type AppSettings = {
   accentColor: 'default' | 'blue' | 'green' | 'yellow' | 'pink' | 'orange' | 'purple' | 'black' | 'custom'
 }
 
-export type PresetAccentColor = Exclude<AppSettings['accentColor'], 'custom'>
+export type PresetAccentColor = Exclude<AppSettings['accentColor'], 'custom' | 'default'>
 
 export const SETTINGS_KEY = 'yanka.settings.v1'
+export const SETTINGS_SCHEMA_VERSION = 2
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  version: SETTINGS_SCHEMA_VERSION,
   theme: 'system',
   textSize: 'medium',
   animations: true,
   language: 'be',
-  accentColor: 'default',
+  accentColor: 'yellow',
   customColor: '#315efb',
 }
 
 export const PRESET_ACCENT_COLORS: PresetAccentColor[] = [
-  'default', 'blue', 'green', 'yellow', 'pink', 'orange', 'purple', 'black',
+  'yellow', 'blue', 'green', 'pink', 'orange', 'purple', 'black',
 ]
 
-export const DEFAULT_DARK_ACCENT = '#f4f4f2'
-
 export const ACCENT_COLORS: Record<AppSettings['accentColor'], string> = {
-  default: '#171a1f',
+  default: '#eab308',
   custom: '#315efb',
   blue: '#315efb',
   green: '#00a884',
@@ -62,7 +63,7 @@ export function getAccentContrast(hex: string): string {
   const luminance = relativeLuminance(hexToRgb(hex))
   const whiteContrast = 1.05 / (luminance + 0.05)
   const blackContrast = (luminance + 0.05) / 0.05
-  return whiteContrast >= blackContrast ? '#ffffff' : '#171a1f'
+  return whiteContrast >= blackContrast ? '#ffffff' : '#17191d'
 }
 
 function isLanguage(value: unknown): value is Language {
@@ -71,8 +72,10 @@ function isLanguage(value: unknown): value is Language {
 
 export function normalizeSettings(value: unknown): AppSettings {
   const settings = value && typeof value === 'object' ? value as Partial<AppSettings> : {}
+  const accentColor = settings.accentColor === 'default' ? 'yellow' : settings.accentColor
 
   return {
+    version: SETTINGS_SCHEMA_VERSION,
     theme: settings.theme === 'dark' || settings.theme === 'light' ? settings.theme : 'system',
     textSize:
       settings.textSize === 'small' || settings.textSize === 'large'
@@ -85,10 +88,10 @@ export function normalizeSettings(value: unknown): AppSettings {
         ? settings.customColor
         : '#315efb',
     accentColor:
-      PRESET_ACCENT_COLORS.includes(settings.accentColor as PresetAccentColor) ||
-      settings.accentColor === 'custom'
-        ? settings.accentColor as AppSettings['accentColor']
-        : 'default',
+      PRESET_ACCENT_COLORS.includes(accentColor as PresetAccentColor) ||
+      accentColor === 'custom'
+        ? accentColor as AppSettings['accentColor']
+        : 'yellow',
   }
 }
 
@@ -111,18 +114,18 @@ export function saveSettingsLocal(settings: AppSettings): void {
   }
 }
 
-export function getPresetAccentValue(color: PresetAccentColor, effectiveDark: boolean): string {
-  return color === 'default' && effectiveDark ? DEFAULT_DARK_ACCENT : ACCENT_COLORS[color]
+export function getPresetAccentValue(color: PresetAccentColor): string {
+  return ACCENT_COLORS[color]
 }
 
-export function getAccentValue(settings: AppSettings, effectiveDark: boolean): string {
-  return settings.accentColor === 'custom'
-    ? settings.customColor
-    : getPresetAccentValue(settings.accentColor, effectiveDark)
+export function getAccentValue(settings: AppSettings): string {
+  if (settings.accentColor === 'custom') return settings.customColor
+  const color = settings.accentColor === 'default' ? 'yellow' : settings.accentColor
+  return getPresetAccentValue(color)
 }
 
 export function applySettingsToDocument(settings: AppSettings, effectiveDark: boolean): void {
-  const accent = getAccentValue(settings, effectiveDark)
+  const accent = getAccentValue(settings)
   document.documentElement.dataset.theme = effectiveDark ? 'dark' : 'light'
   document.documentElement.lang = settings.language
   document.documentElement.dataset.textSize = settings.textSize

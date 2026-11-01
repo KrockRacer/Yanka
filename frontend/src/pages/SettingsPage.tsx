@@ -11,7 +11,7 @@ import {
 } from '../lib/settings'
 
 export default function SettingsPage() {
-  const { settings, updateSettings, effectiveDark } = useSettings()
+  const { settings, updateSettings } = useSettings()
   const { user, displayName } = useAuth()
   const navigate = useNavigate()
   const [openSettingsMenu, setOpenSettingsMenu] = useState<'language' | 'textSize' | null>(null)
@@ -85,9 +85,9 @@ export default function SettingsPage() {
             </div>
             <div className="accent-options" role="group" aria-label={t.accent}>
               {PRESET_ACCENT_COLORS.map((color) => (
-                <button key={color} type="button" className={`accent-option ${settings.accentColor === color ? 'selected' : ''}`} onClick={() => updateSettings({ accentColor: color })} aria-label={t[color === 'default' ? 'defaultColor' : color]} title={t[color === 'default' ? 'defaultColor' : color]}>
-                  <span style={{ backgroundColor: getPresetAccentValue(color, effectiveDark) }} />
-                  {t[color === 'default' ? 'defaultColor' : color]}
+                <button key={color} type="button" className={`accent-option ${settings.accentColor === color ? 'selected' : ''}`} onClick={() => updateSettings({ accentColor: color })} aria-label={t[color]} title={t[color]}>
+                  <span style={{ backgroundColor: getPresetAccentValue(color) }} />
+                  {t[color]}
                 </button>
               ))}
               <label className="accent-custom" title={t.customColor}>
