@@ -613,6 +613,8 @@
   border-radius: 28px;
   background: var(--accent-color);
   color: var(--accent-contrast);
+  --focus-inner: var(--accent-color);
+  --focus-outer: var(--accent-contrast);
 }
 
 .landing-cta h2 {
@@ -789,6 +791,8 @@
   overflow: hidden;
   background: #171a1f;
   color: #fff;
+  --focus-inner: #ffffff;
+  --focus-outer: var(--accent-line-on-dark, var(--accent-line));
 }
 
 .auth-brand-panel::before {
@@ -939,13 +943,11 @@
   color: var(--ink);
   font-size: 14px;
   font-weight: 400;
-  outline: none;
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .auth-field input:focus {
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  border-color: var(--accent-line);
 }
 
 .auth-field input:disabled {
@@ -2449,8 +2451,7 @@
 .language-switch-chevron { width: 15px; height: 15px; color: var(--muted); stroke-width: 1.8; transition: transform .22s var(--ease-standard); }
 .language-switch.open .language-switch-chevron { transform: rotate(180deg); }
 .language-switch-trigger:hover { background: var(--hover); border-color: var(--accent-line); }
-.language-switch.open .language-switch-trigger { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-ring); }
-.language-switch-trigger:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--accent-ring); }
+.language-switch.open .language-switch-trigger:not(:focus-visible) { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-ring); }
 
 .language-switch-list {
   position: absolute;
@@ -2484,7 +2485,7 @@
   transition: background .15s ease;
 }
 .language-switch-option:hover,
-.language-switch-option:focus-visible { background: var(--hover); outline: 0; }
+.language-switch-option:focus-visible { background: var(--hover); }
 .language-switch-option.selected { background: var(--accent-soft); font-weight: 600; }
 .language-switch-code {
   display: inline-grid;

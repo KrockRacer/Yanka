@@ -55,13 +55,6 @@ button {
   color: inherit;
 }
 
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #858991;
-  outline-offset: 3px;
-}
-
 #root {
   min-height: 100vh;
 }

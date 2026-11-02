@@ -305,7 +305,12 @@ export default function SettingsPage() {
                 <h2 id="pref-data-title">{t.dataSection}</h2>
                 <p>{t.resetDescription}</p>
               </div>
-              <button type="button" className="pref-reset" onClick={() => setResetOpen(true)}>
+              <button
+                type="button"
+                className="pref-reset"
+                aria-haspopup="dialog"
+                onClick={() => setResetOpen(true)}
+              >
                 {t.resetSettings}
               </button>
             </div>
