@@ -32,7 +32,8 @@ logs/
 *.sqlite3
 backups/
 
-# Font sources
+# Source assets
+design-src/
 font-src/
 
 # Frontend dependencies/build
