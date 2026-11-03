@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import LanguageSwitch from '../components/LanguageSwitch'
+import Zorka from '../components/Zorka'
 import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
@@ -9,10 +10,9 @@ import { getPageText } from '../i18n.pages'
 export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, displayName } = useAuth()
-  const { settings, effectiveDark } = useSettings()
+  const { settings } = useSettings()
   const text = getPageText(settings.language)
   const uiText = getUiText(settings.language)
-  const logoSrc = effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'
   const initial = (displayName || user?.email || 'Я').slice(0, 1).toUpperCase()
   const { pathname } = useLocation()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -62,7 +62,7 @@ export default function PublicLayout() {
     <div className="public-shell">
       <header className="public-header">
         <Link className="public-brand" to="/">
-          <img src={logoSrc} alt="" />
+          <Zorka size={44} />
           <span>Янка</span>
         </Link>
 

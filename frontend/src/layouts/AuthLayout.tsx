@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import LanguageSwitch from '../components/LanguageSwitch'
+import Zorka from '../components/Zorka'
 import { useSettings } from '../contexts/SettingsContext'
 import { getPageText } from '../i18n.pages'
 
@@ -12,7 +13,7 @@ export default function AuthLayout() {
     <div className="auth-shell">
       <aside className="auth-brand-panel">
         <Link className="auth-brand" to="/">
-          <img src="/Yanka_logo_white.png" alt="" />
+          <Zorka size={48} />
           <span>Янка</span>
         </Link>
 

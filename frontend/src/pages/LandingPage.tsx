@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom'
 import { Zap, Shield, MessageSquare } from 'lucide-react'
+import Zorka from '../components/Zorka'
 import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getPageText } from '../i18n.pages'
 
 export default function LandingPage() {
   const { user } = useAuth()
-  const { settings, effectiveDark } = useSettings()
+  const { settings } = useSettings()
   const text = getPageText(settings.language)
-  const logoSrc = effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'
 
   return (
     <>
@@ -40,14 +40,14 @@ export default function LandingPage() {
         <div className="landing-visual" aria-hidden="true">
           <div className="landing-preview">
             <div className="landing-preview-bar">
-              <img src={logoSrc} alt="" />
+              <Zorka size={30} />
               <strong>{text.landingPreviewTitle}</strong>
               <span className="landing-preview-dot" />
             </div>
             <div className="landing-preview-body">
               <div className="preview-bubble user">{text.landingPreviewQuestion}</div>
               <div className="preview-bubble assistant">
-                <img src={logoSrc} alt="" />
+                <Zorka size={24} />
                 <p>{text.landingPreviewAnswer}</p>
               </div>
             </div>

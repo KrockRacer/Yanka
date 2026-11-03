@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { ArrowUp, Code2, Lightbulb, Sparkles, Square } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import MessageContent from '../components/MessageContent'
+import Zorka from '../components/Zorka'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { useMediaQuery } from '../hooks/useMediaQuery'
@@ -54,7 +55,7 @@ export default function ChatPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { getConversation, saveConversation } = useChats()
-  const { settings, effectiveDark } = useSettings()
+  const { settings } = useSettings()
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const isFinePointer = useMediaQuery('(pointer: fine)')
   const canSmoothScroll = settings.animations && !prefersReducedMotion
@@ -639,7 +640,7 @@ export default function ChatPage() {
   if (loadingChat) {
     return (
       <div className="chat-loading" role="status" aria-live="polite">
-        <img src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'} alt="" />
+        <Zorka size={46} />
         <span>{t.chatLoading}</span>
         <i />
       </div>
@@ -659,7 +660,7 @@ export default function ChatPage() {
       >
         {activeChat.messages.length === 0 ? (
           <div className="welcome">
-            <div className="welcome-symbol" aria-hidden="true" />
+            <Zorka className="welcome-symbol" size={62} />
             <p className="eyebrow">{t.welcomeEyebrow}</p>
             <h1>{t.welcomeTitle}</h1>
             <p className="welcome-description">{t.welcomeDescription}</p>
@@ -693,10 +694,7 @@ export default function ChatPage() {
               >
                 {message.role === 'assistant' && (
                   <div className="message-avatar">
-                    <img
-                      src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'}
-                      alt=""
-                    />
+                    <Zorka size={32} />
                   </div>
                 )}
 

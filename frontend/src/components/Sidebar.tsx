@@ -9,6 +9,7 @@ import {
   Settings,
   X,
 } from 'lucide-react'
+import Zorka from './Zorka'
 import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
@@ -32,12 +33,11 @@ export default function Sidebar({
 }: Props) {
   const { user, displayName, signOutUser } = useAuth()
   const { conversations, removeConversation } = useChats()
-  const { settings, effectiveDark } = useSettings()
+  const { settings } = useSettings()
   const navigate = useNavigate()
   const location = useLocation()
   const text = getUiText(settings.language)
   const pageText = getPageText(settings.language)
-  const logoSrc = effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'
   const initial = (displayName || user?.email || 'Я').slice(0, 1).toUpperCase()
 
   function go(path: string) {
@@ -77,7 +77,7 @@ export default function Sidebar({
     >
       <div className="sidebar-head">
         <Link className="brand" to="/" onClick={onNavigate}>
-          <img className="brand-logo" src={logoSrc} alt="" />
+          <Zorka className="brand-logo" size={56} />
           <span>{text.brand}</span>
         </Link>
         <button

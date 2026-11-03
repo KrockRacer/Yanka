@@ -17,6 +17,7 @@ import {
 import DeleteAccountDialog from '../components/DeleteAccountDialog'
 import FullPageLoader from '../components/FullPageLoader'
 import ProfileAvatar from '../components/ProfileAvatar'
+import Zorka from '../components/Zorka'
 import { PasswordField } from '../components/AuthControls'
 import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
@@ -305,7 +306,7 @@ export function SettingsProfile() {
 }
 
 export function SettingsAppearance() {
-  const { settings, updateSettings, effectiveDark } = useSettings()
+  const { settings, updateSettings } = useSettings()
   const t = getUiText(settings.language)
   const customInputRef = useRef<HTMLInputElement>(null)
   const accentValue = settings.accentColor === 'default' ? 'yellow' : settings.accentColor
@@ -449,7 +450,7 @@ export function SettingsAppearance() {
               <div className="pref-preview-chat">
                 <div className="pref-preview-msg is-user">{t.previewUser}</div>
                 <div className="pref-preview-msg is-assistant">
-                  <img src={effectiveDark ? '/Yanka_logo_white.png' : '/Yanka_logo.png'} alt="" />
+                  <Zorka size={20} />
                   <span>{t.previewAssistant}</span>
                 </div>
               </div>

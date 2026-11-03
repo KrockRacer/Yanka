@@ -30,6 +30,7 @@
   --selected: #eaeae6;
   --black: #171a1f;
   --accent-color: #eab308;
+  --brand-yellow: #eab308;
   --accent-hover: color-mix(in srgb, var(--accent-color) 86%, #000);
   --accent-active: color-mix(in srgb, var(--accent-color) 72%, #000);
   --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
@@ -50,6 +51,10 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme="light"] {
+  --brand-yellow: #b8860b;
 }
 
 :root[data-theme="dark"] {
@@ -393,10 +398,10 @@ button:disabled { cursor: not-allowed; }
   text-align: center;
 }
 .welcome-symbol {
+  display: block;
   width: 62px;
   height: 62px;
   margin: 0 auto 22px;
-  background: url("/Yanka_logo.png") center / contain no-repeat;
 }
 .eyebrow {
   margin: 0 0 12px;
@@ -478,7 +483,7 @@ button:disabled { cursor: not-allowed; }
   border-radius: 14px;
   background: rgba(255,255,255,.7);
 }
-.message-avatar img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.message-avatar .zorka { display: block; width: 100%; height: 100%; }
 .message-body { min-width: 0; max-width: min(700px, 90%); }
 .message.user .message-body { max-width: min(600px, 85%); }
 .message-author {
@@ -871,7 +876,7 @@ button { -webkit-tap-highlight-color: transparent; }
   width: 36px; height: 36px; padding: 0; margin-top: 1px;
   border: 0; border-radius: 0; background: transparent; box-shadow: none;
 }
-.message-avatar img { display: block; width: 32px; height: 32px; object-fit: contain; border: 0; border-radius: 0; background: transparent; }
+.message-avatar .zorka { display: block; width: 32px; height: 32px; border: 0; border-radius: 0; background: transparent; }
 .message-body { max-width: min(740px, calc(100% - 48px)); }
 .message.user .message-body { max-width: min(620px, 88%); }
 .message-author { margin: 2px 0 8px; font-size: 12px; letter-spacing: .005em; }
@@ -922,7 +927,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .settings-heading h1 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -.04em; }
 .settings-heading > p:last-child { margin-top: 0; max-width: 620px; }
 /* Dark appearance uses the same tokens everywhere */
-:root[data-theme="dark"] .welcome-symbol { background-image: url("/Yanka_logo_white.png"); }
 :root[data-theme="dark"] .message.user .message-content { background: #252629; border-color: var(--line); color: var(--ink); }
 :root[data-theme="dark"] .composer { background: rgba(31, 32, 34, .9); }
 
@@ -944,7 +948,7 @@ button { -webkit-tap-highlight-color: transparent; }
   .message-list { padding-bottom: 12px; }
   .message { gap: 9px; }
   .message-avatar { width: 30px; height: 30px; flex-basis: 30px; }
-  .message-avatar img { width: 28px; height: 28px; }
+  .message-avatar .zorka { width: 28px; height: 28px; }
   .message-body { max-width: calc(100% - 39px); }
   .message.user .message-body { max-width: 86%; }
   .message.user .message-content { padding: 11px 13px; }
@@ -1174,11 +1178,11 @@ button { -webkit-tap-highlight-color: transparent; }
 .message.user.is-new {
   animation-name: yanka-msg-in-user;
 }
-.message-avatar img {
+.message-avatar .zorka {
   transition: transform .5s var(--ease-standard);
 }
 @media (hover: hover) {
-  :root[data-animations="true"] .message:hover .message-avatar img { transform: rotate(45deg); }
+  :root[data-animations="true"] .message:hover .message-avatar .zorka { transform: rotate(45deg); }
 }
 
 .typing { gap: 5px; height: 26px; }
@@ -1636,11 +1640,10 @@ button { -webkit-tap-highlight-color: transparent; }
   background: var(--panel);
   color: var(--ink);
 }
-.pref-preview-msg img {
+.pref-preview-msg .zorka {
   width: 20px;
   height: 20px;
   flex: 0 0 20px;
-  object-fit: contain;
 }
 :root[data-text-size="small"] .pref-preview-msg { font-size: 10.5px; }
 :root[data-text-size="medium"] .pref-preview-msg { font-size: 11.5px; }
