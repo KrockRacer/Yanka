@@ -72,6 +72,11 @@ export type PageText = {
   authPasswordMismatch: string
   authLoading: string
 
+  settingsSubtitle: string
+  settingsSectionsLabel: string
+  settingsChatTitle: string
+  settingsChatSubtitle: string
+
   profileTitle: string
   profileSubtitle: string
   profileName: string
@@ -111,11 +116,6 @@ export type PageText = {
   profileResetPassword: string
   profilePasswordGoogle: string
   profilePasswordChanged: string
-  profileQuickSettings: string
-  profileQuickSettingsDescription: string
-  profileTheme: string
-  profileLanguage: string
-  profileOpenSettings: string
   profileStatsChats: string
   profileStatsMessages: string
   profileMemberSince: string
@@ -242,6 +242,11 @@ export const pageTranslations: Record<Language, PageText> = {
     authPasswordMismatch: 'Паролі не супадаюць.',
     authLoading: 'Загружаем акаўнт…',
 
+    settingsSubtitle: 'Профіль, аформленне, чат і бяспека — у адным месцы.',
+    settingsSectionsLabel: 'Раздзелы налад',
+    settingsChatTitle: 'Чат і мова',
+    settingsChatSubtitle: 'Мова інтэрфейсу, памер тэксту і анімацыі.',
+
     profileTitle: 'Профіль',
     profileSubtitle: 'Твае дадзеныя і ўліковы запіс.',
     profileName: 'Імя',
@@ -281,11 +286,6 @@ export const pageTranslations: Record<Language, PageText> = {
     profileResetPassword: 'Адправіць спасылку для скіду',
     profilePasswordGoogle: 'Ты ўвайшоў праз Google, таму пароль кіруецца ў акаўнце Google.',
     profilePasswordChanged: 'Пароль зменены.',
-    profileQuickSettings: 'Хуткія налады',
-    profileQuickSettingsDescription: 'Тэма і мова прымяняюцца адразу.',
-    profileTheme: 'Тэма',
-    profileLanguage: 'Мова',
-    profileOpenSettings: 'Усе налады',
     profileStatsChats: 'Дыялогі',
     profileStatsMessages: 'Паведамленні',
     profileMemberSince: 'З намі з',
@@ -410,6 +410,11 @@ export const pageTranslations: Record<Language, PageText> = {
     authPasswordMismatch: 'Пароли не совпадают.',
     authLoading: 'Загружаем аккаунт…',
 
+    settingsSubtitle: 'Профиль, оформление, чат и безопасность — в одном месте.',
+    settingsSectionsLabel: 'Разделы настроек',
+    settingsChatTitle: 'Чат и язык',
+    settingsChatSubtitle: 'Язык интерфейса, размер текста и анимации.',
+
     profileTitle: 'Профиль',
     profileSubtitle: 'Твои данные и учётная запись.',
     profileName: 'Имя',
@@ -449,11 +454,6 @@ export const pageTranslations: Record<Language, PageText> = {
     profileResetPassword: 'Отправить ссылку для сброса',
     profilePasswordGoogle: 'Ты вошёл через Google, поэтому пароль управляется в аккаунте Google.',
     profilePasswordChanged: 'Пароль изменён.',
-    profileQuickSettings: 'Быстрые настройки',
-    profileQuickSettingsDescription: 'Тема и язык применяются сразу.',
-    profileTheme: 'Тема',
-    profileLanguage: 'Язык',
-    profileOpenSettings: 'Все настройки',
     profileStatsChats: 'Диалоги',
     profileStatsMessages: 'Сообщения',
     profileMemberSince: 'С нами с',
@@ -578,6 +578,11 @@ export const pageTranslations: Record<Language, PageText> = {
     authPasswordMismatch: 'Passwords do not match.',
     authLoading: 'Loading account…',
 
+    settingsSubtitle: 'Profile, appearance, chat, and security in one place.',
+    settingsSectionsLabel: 'Settings sections',
+    settingsChatTitle: 'Chat and language',
+    settingsChatSubtitle: 'Interface language, text size, and animations.',
+
     profileTitle: 'Profile',
     profileSubtitle: 'Your data and account.',
     profileName: 'Name',
@@ -617,11 +622,6 @@ export const pageTranslations: Record<Language, PageText> = {
     profileResetPassword: 'Send reset link',
     profilePasswordGoogle: 'You signed in with Google, so your password is managed in your Google account.',
     profilePasswordChanged: 'Password changed.',
-    profileQuickSettings: 'Quick settings',
-    profileQuickSettingsDescription: 'Theme and language apply immediately.',
-    profileTheme: 'Theme',
-    profileLanguage: 'Language',
-    profileOpenSettings: 'All settings',
     profileStatsChats: 'Conversations',
     profileStatsMessages: 'Messages',
     profileMemberSince: 'Member since',

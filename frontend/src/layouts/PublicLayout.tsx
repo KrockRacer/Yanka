@@ -74,7 +74,7 @@ export default function PublicLayout() {
         <div className="public-actions">
           <LanguageSwitch />
           {user ? (
-            <Link className="public-avatar" to="/profile" title={text.navProfile}>
+            <Link className="public-avatar" to="/settings/profile" title={text.navProfile}>
               {initial}
             </Link>
           ) : (
@@ -107,7 +107,7 @@ export default function PublicLayout() {
             <div className="public-mobile-account">
               {user ? (
                 <>
-                  <Link to="/profile" onClick={() => setMenuOpen(false)}>{text.navProfile}</Link>
+                  <Link to="/settings/profile" onClick={() => setMenuOpen(false)}>{text.navProfile}</Link>
                   <Link to="/settings" onClick={() => setMenuOpen(false)}>{text.navSettings}</Link>
                 </>
               ) : (
@@ -136,7 +136,7 @@ export default function PublicLayout() {
           <Link to="/about">{text.navAbout}</Link>
           <Link to="/settings">{text.navSettings}</Link>
           {user ? (
-            <Link to="/profile">{text.navProfile}</Link>
+            <Link to="/settings/profile">{text.navProfile}</Link>
           ) : (
             <>
               <Link to="/login">{text.navLogin}</Link>

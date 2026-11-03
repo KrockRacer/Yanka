@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
 import AppLayout from './layouts/AppLayout'
@@ -12,9 +12,14 @@ import HistoryPage from './pages/HistoryPage'
 import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
-import ProfilePage from './pages/ProfilePage'
 import RegisterPage from './pages/RegisterPage'
-import SettingsPage from './pages/SettingsPage'
+import SettingsPage, {
+  SettingsAppearance,
+  SettingsChat,
+  SettingsProfile,
+  SettingsRedirect,
+  SettingsSecurity,
+} from './pages/SettingsPage'
 import './App.css'
 import './PublicPages.css'
 
@@ -36,7 +41,6 @@ export default function App() {
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/about" element={<AboutPage />} />
-          <Route path="*" element={<NotFoundPage />} />
         </Route>
 
         <Route element={<AuthLayout />}>
@@ -57,12 +61,22 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/chat/:id" element={<ChatPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/profile" element={<Navigate to="/settings/profile" replace />} />
+          <Route path="/settings" element={<SettingsPage />}>
+            <Route index element={<SettingsRedirect />} />
+            <Route path="appearance" element={<SettingsAppearance />} />
+            <Route path="chat" element={<SettingsChat />} />
+            <Route element={<ProtectedRoute />}>
+              <Route path="profile" element={<SettingsProfile />} />
+              <Route path="security" element={<SettingsSecurity />} />
+            </Route>
+          </Route>
           <Route element={<ProtectedRoute />}>
-            <Route path="/profile" element={<ProfilePage />} />
             <Route path="/history" element={<HistoryPage />} />
           </Route>
         </Route>
+
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
   )

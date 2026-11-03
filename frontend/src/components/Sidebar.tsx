@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Plus,
   Settings,
-  UserRound,
   X,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -142,15 +141,7 @@ export default function Sidebar({
           <span>{pageText.navHistory}</span>
         </Link>
         <Link
-          className={`settings-nav ${location.pathname === '/profile' ? 'active' : ''}`}
-          to="/profile"
-          onClick={onNavigate}
-        >
-          <span className="settings-nav-icon" aria-hidden="true"><UserRound size={18} strokeWidth={1.8} /></span>
-          <span>{pageText.navProfile}</span>
-        </Link>
-        <Link
-          className={`settings-nav ${location.pathname === '/settings' ? 'active' : ''}`}
+          className={`settings-nav ${location.pathname.startsWith('/settings') ? 'active' : ''}`}
           to="/settings"
           onClick={onNavigate}
         >
@@ -161,7 +152,7 @@ export default function Sidebar({
 
       {user ? (
         <div className="sidebar-account">
-          <Link className="sidebar-account-main" to="/profile" onClick={onNavigate}>
+          <Link className="sidebar-account-main" to="/settings/profile" onClick={onNavigate}>
             <span className="sidebar-avatar" aria-hidden="true">{initial}</span>
             <span className="sidebar-account-copy">
               <strong>{displayName || pageText.navProfile}</strong>
