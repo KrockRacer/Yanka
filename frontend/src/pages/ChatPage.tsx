@@ -694,7 +694,7 @@ export default function ChatPage() {
               >
                 {message.role === 'assistant' && (
                   <div className="message-avatar">
-                    <Zorka size={32} />
+                    <Zorka size={32} title={t.assistantSymbol} />
                   </div>
                 )}
 
