@@ -641,7 +641,7 @@
 
 .about-page,
 .not-found-page {
-  width: min(1080px, 100%);
+  width: min(1120px, 100%);
   padding: clamp(52px, 8vw, 110px) clamp(20px, 5vw, 72px) clamp(72px, 10vw, 140px);
   margin: 0 auto;
 }
@@ -655,6 +655,8 @@
   font-size: clamp(38px, 5vw, 64px);
   line-height: 1.02;
   letter-spacing: -.055em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
 .about-lead {
@@ -665,45 +667,120 @@
   line-height: 1.7;
 }
 
-.about-grid {
+.about-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(48px, 8vw, 96px);
+  margin-top: clamp(48px, 8vw, 96px);
+}
+
+.about-block {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: clamp(34px, 5vw, 60px);
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(48px, 8vw, 96px);
+  transition: opacity 560ms var(--ease-standard), transform 560ms var(--ease-standard);
 }
 
-.about-card {
-  padding: clamp(20px, 2.4vw, 30px);
+.about-block-reverse .about-figure {
+  order: 2;
+}
+
+.about-block-reverse .about-copy {
+  order: 1;
+}
+
+.about-block-pending {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.about-figure {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-radius: 24px;
+  box-shadow: var(--shadow-soft);
 }
 
-.about-card > span {
+.about-figure picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.about-figure img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.about-copy h2 {
+  max-width: 560px;
+  margin: 12px 0 16px;
+  font-size: clamp(28px, 3.4vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+
+.about-copy p {
+  max-width: 560px;
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(14px, 1.15vw, 16px);
+  line-height: 1.75;
+}
+
+.about-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: .1em;
+  letter-spacing: .12em;
 }
 
-.about-card h2 {
-  margin: 22px 0 10px;
-  font-size: 17px;
-  letter-spacing: -.02em;
+.about-number::after {
+  content: "";
+  width: 34px;
+  height: 1px;
+  background: var(--accent-line);
 }
 
-.about-card p {
-  margin: 0;
-  color: var(--muted);
+.about-points {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 22px 0 0;
+  list-style: none;
+}
+
+.about-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink);
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.55;
+}
+
+.about-points svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent-line);
 }
 
 .about-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 38px;
+  margin-top: clamp(48px, 8vw, 96px);
+  padding-top: clamp(24px, 4vw, 36px);
+  border-top: 1px solid var(--line);
 }
 
 .not-found-page {
@@ -2155,7 +2232,6 @@
 :root[data-theme="dark"] .auth-card,
 :root[data-theme="dark"] .modal-card,
 :root[data-theme="dark"] .feature-card,
-:root[data-theme="dark"] .about-card,
 :root[data-theme="dark"] .history-card,
 :root[data-theme="dark"] .account-card,
 :root[data-theme="dark"] .settings-account-card {
@@ -2164,6 +2240,14 @@
 
 :root[data-theme="dark"] .landing-preview {
   background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+:root[data-theme="dark"] .about-figure {
+  box-shadow: var(--shadow-float);
+}
+
+:root[data-theme="dark"] .about-figure img {
+  filter: brightness(.94);
 }
 
 :root[data-theme="dark"] .public-header {
@@ -2200,8 +2284,7 @@
     transform: none;
   }
 
-  .feature-grid,
-  .about-grid {
+  .feature-grid {
     grid-template-columns: 1fr;
   }
 
@@ -2215,6 +2298,16 @@
 }
 
 @media (max-width: 900px) {
+  .about-block {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .about-block-reverse .about-figure,
+  .about-block-reverse .about-copy {
+    order: 0;
+  }
+
   .auth-shell {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2525,6 +2618,15 @@
   .button-primary,
   .public-button {
     transform: none !important;
+  }
+
+  .about-block {
+    transition: none;
+  }
+
+  .about-block-pending {
+    opacity: 1;
+    transform: none;
   }
 
   .history-loading span,
