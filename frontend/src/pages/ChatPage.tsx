@@ -43,6 +43,10 @@ function createDraftConversation(): Conversation {
   }
 }
 
+function isLastInGroup(messages: Message[], index: number): boolean {
+  return messages[index + 1]?.role !== messages[index].role
+}
+
 function getApiErrorMessage(status: number | undefined, t: ReturnType<typeof getUiText>): string {
   if (status === 400 || status === 422) return t.apiErrorBadRequest
   if (status === 401 || status === 403) return t.apiErrorUnauthorized
@@ -688,8 +692,8 @@ export default function ChatPage() {
             {activeChat.messages.map((message, index) => (
               <article
                 className={`message ${message.role}${
-                  newMessageIds.has(message.id) ? ' is-new' : ''
-                }`}
+                  isLastInGroup(activeChat.messages, index) ? ' is-group-last' : ''
+                }${newMessageIds.has(message.id) ? ' is-new' : ''}`}
                 key={message.id}
               >
                 {message.role === 'assistant' && (
