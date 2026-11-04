@@ -82,6 +82,7 @@
           root.lang = settings.language === 'ru' || settings.language === 'en' ? settings.language : 'be';
           root.style.setProperty('--accent-color', accent);
           root.style.setProperty('--accent-contrast', getContrastColor(accent));
+          root.dataset.accentLuminance = relativeLuminance(hexToRgb(accent)) < 0.06 ? 'low' : 'normal';
 
           var themeColorMetas = document.querySelectorAll('meta[name=\"theme-color\"]');
           themeColorMetas.forEach(function (m) {

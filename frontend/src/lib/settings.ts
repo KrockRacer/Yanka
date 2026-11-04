@@ -101,6 +101,7 @@ const DARK_ACCENT_LINE_BACKGROUNDS: Rgb[] = [
   { r: 43, g: 44, b: 46 },
 ]
 const MIN_ACCENT_LINE_CONTRAST = 3.1
+const MIN_AMBIENT_ACCENT_LUMINANCE = 0.06
 
 export function getAccentContrast(hex: string): string {
   const luminance = relativeLuminance(hexToRgb(hex))
@@ -208,4 +209,6 @@ export function applySettingsToDocument(settings: AppSettings, effectiveDark: bo
   document.documentElement.style.setProperty('--accent-contrast', getAccentContrast(accent))
   document.documentElement.style.setProperty('--accent-line', getAccentLine(accent, effectiveDark))
   document.documentElement.style.setProperty('--accent-line-on-dark', getAccentLine(accent, true))
+  document.documentElement.dataset.accentLuminance =
+    relativeLuminance(hexToRgb(accent)) < MIN_AMBIENT_ACCENT_LUMINANCE ? 'low' : 'normal'
 }

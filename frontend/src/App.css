@@ -36,6 +36,7 @@
   --accent-soft: color-mix(in srgb, var(--accent-color) 10%, transparent);
   --accent-ring: color-mix(in srgb, var(--accent-color) 24%, transparent);
   --accent-line: color-mix(in srgb, var(--accent-color) 65%, #000);
+  --ambient-tint: color-mix(in srgb, var(--accent-color) 10%, transparent);
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
@@ -72,6 +73,10 @@
   --accent-line: color-mix(in srgb, var(--accent-color) 60%, #fff);
   --shadow-soft: 0 8px 28px rgba(0, 0, 0, .12);
   --shadow-float: 0 18px 50px rgba(0, 0, 0, .24);
+}
+
+:root[data-accent-luminance="low"] {
+  --ambient-tint: color-mix(in srgb, #ffdca8 10%, transparent);
 }
 
 * { box-sizing: border-box; }
@@ -1857,4 +1862,21 @@ button { -webkit-tap-highlight-color: transparent; }
   .pref-swatch { width: 34px; height: 34px; }
   .pref-dialog-actions { flex-direction: column-reverse; }
   .pref-dialog-actions button { width: 100%; }
+}
+
+/* Ambient dark-theme glow: two static accent spots behind the chat surface. */
+:root[data-theme="dark"] .chat-panel {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-theme="dark"] .chat-panel::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(min(560px, 48vw) min(560px, 48vw) at 14% 10%, var(--ambient-tint), transparent 70%),
+    radial-gradient(min(520px, 44vw) min(520px, 44vw) at 88% 86%, var(--ambient-tint), transparent 68%);
 }
