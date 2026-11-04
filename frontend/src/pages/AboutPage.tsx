@@ -16,14 +16,14 @@ import { getPageText } from '../i18n.pages'
 
 const BLOCK_ICONS = [
   [Languages, Landmark, Newspaper],
-  [GraduationCap, PenLine, Code2],
   [MonitorSmartphone, History, Palette],
+  [GraduationCap, PenLine, Code2],
 ] as const
 
 const BLOCK_ILLUSTRATIONS = [
-  { slug: 'about-greeting', edge: '#dfdeda' },
-  { slug: 'about-laptop', edge: '#d7c9b8' },
+  { slug: 'about-greeting', edge: '#deddd9' },
   { slug: 'about-cafe', edge: '#c5b2aa' },
+  { slug: 'about-room', edge: '#d2c7b4' },
 ] as const
 
 const IMAGE_SIZES = '(max-width: 900px) calc(100vw - 40px), 486px'

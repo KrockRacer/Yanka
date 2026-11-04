@@ -214,7 +214,7 @@ export const pageTranslations: Record<Language, PageText> = {
       {
         title: 'Мова, правілы, гісторыя.',
         text: 'Янка размаўляе па-\u2060беларуску па змаўчанні: тлумачыць правілы правапісу і граматыкі, расказвае пра гісторыю і культуру Беларусі, арыентуецца ў беларускім медыяполі і інтэрнэце. Яна можа памыляцца, таму важныя факты лепш правяраць.',
-        alt: 'Мужчына ў зялёным світары вітае з сяброўскім жэстам',
+        alt: 'Хлопчык у зялёным світары вітае з сяброўскім жэстам',
         points: [
           'Тлумачыць правапіс і граматыку з прыкладамі.',
           'Расказвае пра гісторыю і культуру Беларусі.',
@@ -222,23 +222,23 @@ export const pageTranslations: Record<Language, PageText> = {
         ],
       },
       {
-        title: 'Дапамога ў вучобе, працы і кодзе.',
-        text: 'Тлумачыць складаныя тэмы простымі словамі, дапамагае пісаць і рэдагаваць тэксты, разбіраецца ў кодзе і шукае ідэі.',
-        alt: 'Мужчына працуе за ноўтбукам за сталом',
-        points: [
-          'Падрыхтуе план вучобы і растлумачыць тэму.',
-          'Адшліфуе тэкст, лісты і працоўныя запіскі.',
-          'Разбярэ код, знойдзе памылку і прапануе рашэнне.',
-        ],
-      },
-      {
         title: 'Гісторыя дыялогаў заўсёды пад рукой.',
         text: 'Размовы захоўваюцца ў тваім акаўнце, таму да іх можна вярнуцца з тэлефона, планшэта ці камп’ютара. Тэму, колер і памер тэксту можна наладзіць пад сябе.',
         alt: 'Дзяўчына ў кафэ трымае тэлефон у руцэ',
         points: [
-          'Сінхранізуе гісторыю паміж прыладамі.',
+          'Захоўвае гісторыю дыялогаў у акаўнце.',
+          'Адкрывае размовы з любой прылады.',
           'Дапамагае знайсці патрэбную размову.',
-          'Дае налады тэмы, колеру і памеру тэксту.',
+        ],
+      },
+      {
+        title: 'Дапамога ў вучобе, працы і кодзе.',
+        text: 'Тлумачыць складаныя тэмы простымі словамі, дапамагае пісаць і рэдагаваць тэксты, разбіраецца ў кодзе і шукае ідэі.',
+        alt: 'Хлопчык працуе за ноўтбукам за сталом',
+        points: [
+          'Падрыхтуе план вучобы і растлумачыць тэму.',
+          'Адшліфуе тэкст, лісты і працоўныя запіскі.',
+          'Разбярэ код, знойдзе памылку і прапануе рашэнне.',
         ],
       },
     ],
@@ -411,7 +411,7 @@ export const pageTranslations: Record<Language, PageText> = {
       {
         title: 'Язык, правила, история.',
         text: 'Янка по умолчанию говорит по-\u2060белорусски: объясняет правила орфографии и грамматики, рассказывает об истории и культуре Беларуси, ориентируется в белорусских медиа и интернете. Она может ошибаться, поэтому важные факты лучше проверять.',
-        alt: 'Мужчина в зелёном свитере приветствует дружеским жестом',
+        alt: 'Мальчик в зелёном свитере приветствует дружеским жестом',
         points: [
           'Объясняет орфографию и грамматику с примерами.',
           'Рассказывает об истории и культуре Беларуси.',
@@ -419,23 +419,23 @@ export const pageTranslations: Record<Language, PageText> = {
         ],
       },
       {
-        title: 'Помощь в учёбе, работе и коде.',
-        text: 'Объясняет сложные темы простыми словами, помогает писать и редактировать тексты, разбирается в коде и ищет идеи.',
-        alt: 'Мужчина работает за ноутбуком за столом',
-        points: [
-          'Составит план учёбы и объяснит тему.',
-          'Отшлифует текст, письма и рабочие заметки.',
-          'Разберёт код, найдёт ошибку и предложит решение.',
-        ],
-      },
-      {
         title: 'История диалогов всегда под рукой.',
         text: 'Разговоры сохраняются в твоём аккаунте, поэтому к ним можно вернуться с телефона, планшета или компьютера. Тему, цвет и размер текста можно настроить под себя.',
         alt: 'Девушка в кафе держит телефон в руке',
         points: [
-          'Синхронизирует историю между устройствами.',
+          'Сохраняет историю диалогов в аккаунте.',
+          'Открывает разговоры с любого устройства.',
           'Помогает найти нужный разговор.',
-          'Даёт настройки темы, цвета и размера текста.',
+        ],
+      },
+      {
+        title: 'Помощь в учёбе, работе и коде.',
+        text: 'Объясняет сложные темы простыми словами, помогает писать и редактировать тексты, разбирается в коде и ищет идеи.',
+        alt: 'Мальчик работает за ноутбуком за столом',
+        points: [
+          'Составит план учёбы и объяснит тему.',
+          'Отшлифует текст, письма и рабочие заметки.',
+          'Разберёт код, найдёт ошибку и предложит решение.',
         ],
       },
     ],
@@ -608,7 +608,7 @@ export const pageTranslations: Record<Language, PageText> = {
       {
         title: 'Language, rules, history.',
         text: 'Yanka speaks Belarusian by default: she explains spelling and grammar rules, talks about the history and culture of Belarus, and navigates Belarusian media and the internet. She can make mistakes, so important facts are worth checking.',
-        alt: 'A man in a green sweater greets with a friendly gesture',
+        alt: 'A boy in a green sweater greets with a friendly gesture',
         points: [
           'Explains spelling and grammar with examples.',
           'Talks about the history and culture of Belarus.',
@@ -616,23 +616,23 @@ export const pageTranslations: Record<Language, PageText> = {
         ],
       },
       {
+        title: 'Conversation history always at hand.',
+        text: 'Conversations are stored in your account, so you can return to them from a phone, tablet, or computer. You can adjust the theme, color, and text size to suit you.',
+        alt: 'A girl in a café holding a phone',
+        points: [
+          'Saves conversation history in your account.',
+          'Opens conversations from any device.',
+          'Helps you find the conversation you need.',
+        ],
+      },
+      {
         title: 'Help with study, work, and code.',
         text: 'Explains complex topics in plain language, helps write and edit texts, works through code, and finds ideas.',
-        alt: 'A man working on a laptop at a table',
+        alt: 'A boy working on a laptop at a table',
         points: [
           'Builds a study plan and explains a topic.',
           'Polishes texts, letters, and work notes.',
           'Debugs code, finds the issue, and suggests a fix.',
-        ],
-      },
-      {
-        title: 'Conversation history always at hand.',
-        text: 'Conversations are stored in your account, so you can return to them from a phone, tablet, or computer. You can adjust the theme, color, and text size to suit you.',
-        alt: 'A woman in a café holding a phone',
-        points: [
-          'Syncs history across devices.',
-          'Helps you find the conversation you need.',
-          'Gives you theme, color, and text size settings.',
         ],
       },
     ],
