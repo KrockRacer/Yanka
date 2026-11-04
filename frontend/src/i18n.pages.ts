@@ -32,6 +32,7 @@ export type PageText = {
   landingStatsChats: string
   landingStatsLanguages: string
   landingStatsFree: string
+  landingStatsFreeCurrency: string
   landingCtaTitle: string
 
   aboutEyebrow: string
@@ -205,6 +206,7 @@ export const pageTranslations: Record<Language, PageText> = {
     landingStatsChats: 'Тэмы для любых задач',
     landingStatsLanguages: 'Мовы інтэрфейсу',
     landingStatsFree: 'Бясплатны пачатак',
+    landingStatsFreeCurrency: 'беларускіх рублёў',
     landingCtaTitle: 'Гатовы пагаварыць з Янкай?',
 
     aboutEyebrow: 'ПРА ПРАЕКТ',
@@ -402,6 +404,7 @@ export const pageTranslations: Record<Language, PageText> = {
     landingStatsChats: 'Темы для любых задач',
     landingStatsLanguages: 'Языки интерфейса',
     landingStatsFree: 'Бесплатное начало',
+    landingStatsFreeCurrency: 'белорусских рублей',
     landingCtaTitle: 'Готов поговорить с Янкой?',
 
     aboutEyebrow: 'О ПРОЕКТЕ',
@@ -599,6 +602,7 @@ export const pageTranslations: Record<Language, PageText> = {
     landingStatsChats: 'Topics for any task',
     landingStatsLanguages: 'Interface languages',
     landingStatsFree: 'Free to start',
+    landingStatsFreeCurrency: 'Belarusian rubles',
     landingCtaTitle: 'Ready to talk to Yanka?',
 
     aboutEyebrow: 'ABOUT THE PROJECT',

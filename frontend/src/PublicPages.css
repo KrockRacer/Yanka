@@ -389,6 +389,15 @@
   letter-spacing: -.04em;
 }
 
+.byn-sign {
+  display: inline-block;
+  width: auto;
+  height: .76em;
+  vertical-align: -.02em;
+  overflow: visible;
+  letter-spacing: 0;
+}
+
 .landing-stats span {
   color: var(--muted);
   font-size: 11px;

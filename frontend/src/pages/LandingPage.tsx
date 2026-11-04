@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Zap, Shield, MessageSquare } from 'lucide-react'
 import Zorka from '../components/Zorka'
+import BynSign from '../components/BynSign'
 import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getPageText } from '../i18n.pages'
@@ -33,7 +34,13 @@ export default function LandingPage() {
           <div className="landing-stats">
             <div><strong>∞</strong><span>{text.landingStatsChats}</span></div>
             <div><strong>3</strong><span>{text.landingStatsLanguages}</span></div>
-            <div><strong>0 €</strong><span>{text.landingStatsFree}</span></div>
+            <div>
+              <strong>
+                0 <BynSign />
+                <span className="sr-only">{text.landingStatsFreeCurrency}</span>
+              </strong>
+              <span>{text.landingStatsFree}</span>
+            </div>
           </div>
         </div>
 
