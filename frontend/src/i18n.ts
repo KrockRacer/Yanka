@@ -26,6 +26,7 @@ type UiText = {
   stop: string; answerStopped: string; thinking: string
   errorModelUnavailable: string; errorQuotaExceeded: string; errorLlmUnavailable: string
   errorProviderAuthError: string; errorLlmTimeout: string
+  authNetwork: string; authRateLimit: string; authFailed: string
 }
 
 export const translations: Record<Language, UiText> = {
@@ -38,6 +39,9 @@ export const translations: Record<Language, UiText> = {
     errorLlmUnavailable: 'Не ўдалося атрымаць адказ. Паспрабуй яшчэ раз.',
     errorProviderAuthError: 'Сэрвіс часова недаступны. Паспрабуй пазней.',
     errorLlmTimeout: 'Адказ фармуецца даўжэй звычайнага. Паспрабуй яшчэ раз.',
+    authNetwork: 'Няма злучэння з сеткай',
+    authRateLimit: 'Занадта шмат спробаў, паспрабуй пазней',
+    authFailed: 'Не ўдалося ўвайсці. Увайдзі ў акаўнт або паспрабуй пазней.',
     red: 'Чырвоны', graphite: 'Графіт', standard: 'стандартны',
     appearanceSection: 'Аформленне', accentSection: 'Акцэнт', chatSection: 'Чат', dataSection: 'Дадзеныя',
     preview: 'Прадпрагляд', previewUser: 'Прывітанне! Як справы?', previewAssistant: 'Добры дзень! Чым магу дапамагчы?',
@@ -54,6 +58,9 @@ export const translations: Record<Language, UiText> = {
     errorLlmUnavailable: 'Не удалось получить ответ. Попробуй ещё раз.',
     errorProviderAuthError: 'Сервис временно недоступен. Попробуй позже.',
     errorLlmTimeout: 'Ответ формируется дольше обычного. Попробуй ещё раз.',
+    authNetwork: 'Нет соединения с сетью',
+    authRateLimit: 'Слишком много попыток, попробуй позже',
+    authFailed: 'Не удалось войти. Войди в аккаунт или попробуй позже.',
     red: 'Красный', graphite: 'Графит', standard: 'стандартный',
     appearanceSection: 'Оформление', accentSection: 'Акцент', chatSection: 'Чат', dataSection: 'Данные',
     preview: 'Предпросмотр', previewUser: 'Привет! Как дела?', previewAssistant: 'Добрый день! Чем могу помочь?',
@@ -70,6 +77,9 @@ export const translations: Record<Language, UiText> = {
     errorLlmUnavailable: 'Could not get a response. Try again.',
     errorProviderAuthError: 'The service is temporarily unavailable. Try again later.',
     errorLlmTimeout: 'The response is taking longer than usual. Try again.',
+    authNetwork: 'No network connection',
+    authRateLimit: 'Too many attempts, try again later',
+    authFailed: 'Could not sign in. Sign in to your account or try again later.',
     red: 'Red', graphite: 'Graphite', standard: 'standard',
     appearanceSection: 'Appearance', accentSection: 'Accent', chatSection: 'Chat', dataSection: 'Data',
     preview: 'Preview', previewUser: 'Hi! How are you?', previewAssistant: 'Hello! How can I help?',

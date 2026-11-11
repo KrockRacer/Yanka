@@ -48,6 +48,20 @@ function isLastInGroup(messages: Message[], index: number): boolean {
   return messages[index + 1]?.role !== messages[index].role
 }
 
+function getErrorCode(reason: unknown): string | undefined {
+  if (!reason || typeof reason !== 'object' || !('code' in reason)) return undefined
+  return typeof reason.code === 'string' ? reason.code : undefined
+}
+
+function classifyAuthFailure(reason: unknown): NonNullable<ChatErrorState['auth']> {
+  const code = getErrorCode(reason)
+  console.error('Chat authentication failed', { code })
+
+  if (code === 'auth/network-request-failed' || code === 'auth/timeout') return 'network'
+  if (code === 'auth/too-many-requests') return 'rateLimit'
+  return 'other'
+}
+
 function getApiErrorMessage(status: number | undefined, t: ReturnType<typeof getUiText>): string {
   if (status === 400 || status === 422) return t.apiErrorBadRequest
   if (status === 401 || status === 403) return t.apiErrorUnauthorized
@@ -189,9 +203,13 @@ export default function ChatPage() {
     ? getCodeErrorMessage(error.code, t) ?? error.detail ?? t.serverFallback
     : error.kind === 'api'
       ? getApiErrorMessage(error.status, t)
-      : error.kind === 'timeout'
-        ? (error.phase === 'firstEvent' ? t.timeoutFirstEvent : t.timeoutOverall)
-        : t[error.kind])
+      : error.kind === 'auth'
+        ? (error.auth === 'network'
+            ? t.authNetwork
+            : error.auth === 'rateLimit' ? t.authRateLimit : t.authFailed)
+        : error.kind === 'timeout'
+          ? (error.phase === 'firstEvent' ? t.timeoutFirstEvent : t.timeoutOverall)
+          : t[error.kind])
 
   useEffect(() => {
     if (id && justCreatedRef.current === id) {
@@ -434,7 +452,16 @@ export default function ChatPage() {
     }
 
     try {
-      const idToken = await getChatIdToken()
+      let idToken: string
+      try {
+        idToken = await getChatIdToken()
+      } catch (reason) {
+        throw {
+          kind: 'auth',
+          auth: classifyAuthFailure(reason),
+        } satisfies ChatErrorState
+      }
+
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: {
