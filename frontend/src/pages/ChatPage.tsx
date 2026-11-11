@@ -10,7 +10,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { generateId } from '../lib/ids'
-import { getServerErrorDetail, parseSSEBlock } from '../lib/sse'
+import { getServerErrorCode, getServerErrorDetail, parseSSEBlock } from '../lib/sse'
 import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
 
 const API_URL = '/api/v1/chat/stream'
@@ -54,6 +54,20 @@ function getApiErrorMessage(status: number | undefined, t: ReturnType<typeof get
   if (status === 429) return t.apiErrorRateLimit
   if (status !== undefined && status >= 500) return t.apiErrorServer
   return t.apiErrorOther
+}
+
+function getCodeErrorMessage(
+  code: string | undefined,
+  t: ReturnType<typeof getUiText>,
+): string | undefined {
+  switch (code) {
+    case 'model_unavailable': return t.errorModelUnavailable
+    case 'quota_exceeded': return t.errorQuotaExceeded
+    case 'llm_unavailable': return t.errorLlmUnavailable
+    case 'provider_auth_error': return t.errorProviderAuthError
+    case 'llm_timeout': return t.errorLlmTimeout
+    default: return undefined
+  }
 }
 
 export default function ChatPage() {
@@ -171,13 +185,13 @@ export default function ChatPage() {
     return requestIdRef.current === requestId && activeChatIdRef.current === chatId
   }
 
-  const errorMessage = error && (error.kind === 'server' && error.detail
-    ? error.detail
+  const errorMessage = error && (error.kind === 'server'
+    ? getCodeErrorMessage(error.code, t) ?? error.detail ?? t.serverFallback
     : error.kind === 'api'
       ? getApiErrorMessage(error.status, t)
       : error.kind === 'timeout'
         ? (error.phase === 'firstEvent' ? t.timeoutFirstEvent : t.timeoutOverall)
-        : t[error.kind === 'server' ? 'serverFallback' : error.kind])
+        : t[error.kind])
 
   useEffect(() => {
     if (id && justCreatedRef.current === id) {
@@ -407,10 +421,14 @@ export default function ChatPage() {
           break
 
         case 'error': {
+          const code = getServerErrorCode(data)
           const detail = getServerErrorDetail(data)
-          throw detail
-            ? { kind: 'server', detail } satisfies ChatErrorState
-            : { kind: 'serverFallback' } satisfies ChatErrorState
+
+          if (code || detail) {
+            throw { kind: 'server', code, detail } satisfies ChatErrorState
+          }
+
+          throw { kind: 'serverFallback' } satisfies ChatErrorState
         }
       }
     }
@@ -719,10 +737,13 @@ export default function ChatPage() {
                         message.content
                       )
                     ) : loading && index === activeChat.messages.length - 1 ? (
-                      <span className="typing">
-                        <i />
-                        <i />
-                        <i />
+                      <span className="thinking" role="status" aria-live="polite">
+                        <span className="typing" aria-hidden="true">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                        <span className="thinking-label">{t.thinking}</span>
                       </span>
                     ) : null}
                   </div>

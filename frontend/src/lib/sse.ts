@@ -35,6 +35,12 @@ export function getServerErrorDetail(data: unknown): string | undefined {
   return nonEmptyString(record.detail) ?? nonEmptyString(record.message)
 }
 
+export function getServerErrorCode(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined
+
+  return nonEmptyString((data as Record<string, unknown>).code)
+}
+
 export function parseServerErrorBody(raw: string): string | undefined {
   const body = raw.trim()
   if (!body) return undefined

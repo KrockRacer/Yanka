@@ -32,6 +32,7 @@ export type ChatErrorState = {
     | 'server'
     | 'timeout'
   status?: number
+  code?: string
   detail?: string
   phase?: 'firstEvent' | 'overall'
 }
