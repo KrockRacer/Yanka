@@ -51,39 +51,13 @@ class GeminiProvider(BaseAIProvider):
             system_instruction=SYSTEM_INSTRUCTION,
         )
 
-    def _models(self, message: str) -> list[str]:
-        """Выбірае мадэль паводле тыпу запыту."""
-        text = message.casefold()
-
-        coding_keywords = (
-            "python", "javascript", "typescript", "react",
-            "fastapi", "sql", "код", "code", "праграм",
-            "ошибка", "памылка", "debug", "api", "backend",
-        )
-        complex_keywords = (
-            "проанализируй", "прааналізуй", "сравни", "параўнай",
-            "архитектура", "архітэктура", "оптимизируй",
-            "аптымізуй", "разработай", "распрацуй",
-            "пошагово", "пакрокава", "алгоритм", "алгарытм",
-        )
-
-        is_complex = (
-            len(message) > 1200
-            or any(word in text for word in complex_keywords)
-        )
-        is_coding = any(word in text for word in coding_keywords)
-
-        lite = settings.gemini_fallback_model
-        flash = settings.gemini_model
-        gemma = settings.gemini_gemma_model
-
-        if is_complex or is_coding:
-            preferred = [flash, gemma, lite]
-        else:
-            preferred = [lite, flash, gemma]
-
-        models = list(dict.fromkeys(preferred))
-        return models if settings.llm_fallback_enabled else models[:1]
+    def _model_chain(self) -> list[str]:
+        """Primary model first, optional fallback model second."""
+        models = [settings.gemini_model]
+        fallback = settings.fallback_model
+        if fallback:
+            models.append(fallback)
+        return models
 
     async def generate(
         self,
@@ -93,7 +67,7 @@ class GeminiProvider(BaseAIProvider):
         last_error: Exception | None = None
         contents = self._build_contents(message, history)
 
-        for model in self._models(message):
+        for model in self._model_chain():
             self.current_model = model
 
             try:
@@ -126,7 +100,7 @@ class GeminiProvider(BaseAIProvider):
         last_error: Exception | None = None
         contents = self._build_contents(message, history)
 
-        for model in self._models(message):
+        for model in self._model_chain():
             self.current_model = model
             received_text = False
 

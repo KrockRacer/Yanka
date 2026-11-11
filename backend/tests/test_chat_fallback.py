@@ -28,14 +28,14 @@ class FailingProvider(BaseAIProvider):
 
 
 class GoodProvider(BaseAIProvider):
-    name = "mistral"
+    name = "gemini"
 
     async def generate(
         self,
         message: str,
         history: list[dict[str, str]] | None = None,
     ) -> str:
-        self.last_used_model = "fake-mistral"
+        self.last_used_model = "fake-model"
         return "fallback answer"
 
     async def generate_stream(
@@ -43,7 +43,7 @@ class GoodProvider(BaseAIProvider):
         message: str,
         history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[str]:
-        self.last_used_model = "fake-mistral"
+        self.last_used_model = "fake-model"
         yield "fallback "
         yield "answer"
 
@@ -68,7 +68,7 @@ class PartialProvider(BaseAIProvider):
 
 
 class UnusedProvider(BaseAIProvider):
-    name = "mistral"
+    name = "gemini"
 
     async def generate(
         self,
@@ -107,7 +107,7 @@ def test_stream_falls_back_to_second_provider(monkeypatch) -> None:
     assert response.status_code == 200
     assert 'event: token\ndata: {"text": "fallback "}' in response.text
     assert 'event: token\ndata: {"text": "answer"}' in response.text
-    assert 'event: model\ndata: {"model": "fake-mistral"}' in response.text
+    assert 'event: model\ndata: {"model": "fake-model"}' in response.text
     assert 'event: done\ndata: {"status": "ok"}' in response.text
     assert "event: error" not in response.text
 
@@ -138,8 +138,8 @@ def test_non_stream_falls_back_to_second_provider(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json() == {
-        "provider": "mistral",
-        "model": "fake-mistral",
+        "provider": "gemini",
+        "model": "fake-model",
         "answer": "fallback answer",
     }
 

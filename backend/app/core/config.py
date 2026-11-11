@@ -1,9 +1,11 @@
-
+import logging
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -17,23 +19,22 @@ class Settings(BaseSettings):
     chat_rate_limit_window_seconds: int = Field(default=60, ge=1)
     cors_allowed_origins: str = "http://localhost:5173"
 
-    # API keys
+    # Gemini API
     gemini_api_key: str = ""
-    mistral_api_key: str = ""
-    elevenlabs_api_key: str = ""
 
-    # Gemini models
-    gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_fallback_model: str = "gemini-3.8-flash"
-    gemini_gemma_model: str = "gemma-4-31b-it"
-    mistral_model: str = "mistral-medium-latest"
+    # Gemini models. Names live only in the server .env; no code defaults.
+    gemini_model: str = Field(min_length=1)
+    gemini_fallback_model: str = ""
+    gemini_thinking_level: Literal["low", "medium", "high"] = "low"
 
-    # LLM settings
-    llm_default_provider: Literal["gemini", "mistral"] = "gemini"
-    llm_fallback_enabled: bool = True
-    llm_timeout_seconds: float = 45.0
-    llm_max_output_tokens: int = 2048
-    llm_max_retries: int = 1
+    # LLM behaviour
+    llm_first_token_budget_seconds: float = Field(default=20.0, gt=0)
+    llm_timeout_seconds: float = Field(default=110.0, gt=0)
+    llm_max_output_tokens: int = Field(default=2048, ge=1)
+    llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    llm_ping_interval_seconds: float = Field(default=10.0, gt=0)
+    llm_breaker_threshold: int = Field(default=3, ge=1)
+    llm_breaker_window_seconds: float = Field(default=60.0, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -41,6 +42,38 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+    def model_post_init(self, __context: Any, /) -> None:
+        if self.gemini_model.endswith("-latest"):
+            logger.warning(
+                "GEMINI_MODEL '%s' ends with -latest: the provider can switch such "
+                "aliases without notice, pin an exact model version",
+                self.gemini_model,
+            )
+
+        if self.gemini_fallback_model.endswith("-latest"):
+            logger.warning(
+                "GEMINI_FALLBACK_MODEL '%s' ends with -latest: the provider can "
+                "switch such aliases without notice, pin an exact model version",
+                self.gemini_fallback_model,
+            )
+
+        if (
+            self.gemini_fallback_model
+            and self.gemini_fallback_model == self.gemini_model
+        ):
+            logger.warning(
+                "GEMINI_FALLBACK_MODEL equals GEMINI_MODEL '%s': "
+                "the fallback model is disabled",
+                self.gemini_model,
+            )
+
+    @property
+    def fallback_model(self) -> str | None:
+        """Fallback model name, or None when it is unset or disabled."""
+        if self.gemini_fallback_model and self.gemini_fallback_model != self.gemini_model:
+            return self.gemini_fallback_model
+        return None
 
 
 @lru_cache

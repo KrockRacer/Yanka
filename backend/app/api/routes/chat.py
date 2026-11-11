@@ -26,7 +26,7 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
-    provider: Literal["gemini", "mistral"]
+    provider: Literal["gemini"]
     model: str
     answer: str
 

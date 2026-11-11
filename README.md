@@ -8,7 +8,7 @@
 - FastAPI и Uvicorn
 - Pydantic Settings для конфигурации
 - React, TypeScript, Vite и Firebase Authentication/Firestore
-- Gemini и Mistral через общий интерфейс AI-провайдеров
+- Gemini с основной и запасной моделью
 
 ## Локальный запуск на Windows
 
@@ -63,8 +63,7 @@ ruff check .
 ## Этапы разработки
 
 1. Базовый backend и конфигурация.
-2. Единый интерфейс провайдеров, Gemini и Mistral.
+2. Интеграция Gemini с быстрой запасной моделью.
 3. Потоковая генерация и управляемый fallback.
 4. Web-интерфейс по макету Figma.
-5. ElevenLabs TTS.
-6. Защита публичного сервиса и развёртывание.
+5. Защита публичного сервиса и развёртывание.
