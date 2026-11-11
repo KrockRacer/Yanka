@@ -409,6 +409,22 @@ class HangingLLM:
         yield "late"
 
 
+class SlowFirstTokenLLM:
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+
+    async def stream(self, message, history=None):
+        await asyncio.sleep(self.delay)
+        yield "ok"
+
+
+class SlowSecondChunkLLM:
+    async def stream(self, message, history=None):
+        yield "a"
+        await asyncio.sleep(0.3)
+        yield "b"
+
+
 def test_stream_returns_tokens_and_done(monkeypatch) -> None:
     monkeypatch.setattr(
         chat_module,
@@ -425,6 +441,50 @@ def test_stream_returns_tokens_and_done(monkeypatch) -> None:
     assert 'event: done\ndata: {"status": "ok"}' in response.text
     assert "event: model" not in response.text
     assert "event: error" not in response.text
+
+
+def test_stream_starts_with_status_event(monkeypatch) -> None:
+    monkeypatch.setattr(
+        chat_module,
+        "build_llm",
+        lambda: StreamingLLM("x"),
+    )
+
+    response = client.post("/api/v1/chat/stream", json={"message": "ping"})
+
+    assert response.text.startswith(
+        'event: status\ndata: {"status": "thinking"}'
+    )
+
+
+def test_ping_is_sent_while_waiting_for_first_token(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "llm_ping_interval_seconds", 0.05)
+    monkeypatch.setattr(
+        chat_module,
+        "build_llm",
+        lambda: SlowFirstTokenLLM(0.3),
+    )
+
+    response = client.post("/api/v1/chat/stream", json={"message": "ping"})
+
+    assert "event: ping" in response.text
+    assert response.text.index("event: ping") < response.text.index("event: token")
+    assert 'event: done\ndata: {"status": "ok"}' in response.text
+
+
+def test_no_ping_after_first_token(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "llm_ping_interval_seconds", 0.05)
+    monkeypatch.setattr(
+        chat_module,
+        "build_llm",
+        lambda: SlowSecondChunkLLM(),
+    )
+
+    response = client.post("/api/v1/chat/stream", json={"message": "ping"})
+
+    assert "event: ping" not in response.text
+    assert 'event: token\ndata: {"text": "a"}' in response.text
+    assert 'event: token\ndata: {"text": "b"}' in response.text
 
 
 def test_non_stream_returns_only_answer(monkeypatch) -> None:

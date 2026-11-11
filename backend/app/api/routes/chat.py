@@ -133,26 +133,60 @@ async def chat_stream(
     history = prepare_history(request)
 
     async def generate() -> AsyncIterator[str]:
-        stream = llm.stream(message, history)
+        yield sse_event("status", {"status": "thinking"})
+
+        queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+
+        async def pump() -> None:
+            try:
+                async for chunk in llm.stream(message, history):
+                    await queue.put(("token", chunk))
+            except LLMError as exc:
+                await queue.put(("error", exc.code))
+            except Exception:
+                logger.exception("unexpected llm stream failure")
+                await queue.put(("error", LLM_UNAVAILABLE))
+            else:
+                await queue.put(("done", ""))
+
+        task = asyncio.create_task(pump())
+        first_token = True
 
         try:
             async with asyncio.timeout(settings.llm_timeout_seconds):
-                async for chunk in stream:
-                    yield sse_event("token", {"text": chunk})
-        except LLMError as exc:
-            yield sse_event("error", {"code": exc.code, "message": exc.message})
-            return
+                while True:
+                    try:
+                        kind, payload = await asyncio.wait_for(
+                            queue.get(),
+                            settings.llm_ping_interval_seconds
+                            if first_token
+                            else None,
+                        )
+                    except TimeoutError:
+                        yield sse_event("ping", {"status": "ping"})
+                        continue
+
+                    if kind == "token":
+                        first_token = False
+                        yield sse_event("token", {"text": payload})
+                    elif kind == "error":
+                        yield sse_event(
+                            "error",
+                            {"code": payload, "message": message_for(payload)},
+                        )
+                        return
+                    else:
+                        yield sse_event("done", {"status": "ok"})
+                        return
         except TimeoutError:
             yield sse_event(
                 "error",
                 {"code": LLM_TIMEOUT, "message": message_for(LLM_TIMEOUT)},
             )
-            return
         finally:
-            with contextlib.suppress(Exception):
-                await stream.aclose()
-
-        yield sse_event("done", {"status": "ok"})
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
 
     return StreamingResponse(
         generate(),
