@@ -1,12 +1,13 @@
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.core.auth import authorize_chat
 from app.providers.factory import build_providers
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,10 @@ def sse_event(event: str, data: dict[str, str]) -> str:
 
 
 @router.post("", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
+async def chat(
+    request: ChatRequest,
+    _user_id: Annotated[str, Depends(authorize_chat)],
+) -> ChatResponse:
     message = request.message.strip()
 
     if not message:
@@ -75,12 +79,15 @@ async def chat(request: ChatRequest) -> ChatResponse:
         except (RuntimeError, ValueError) as exc:
             last_error = exc
             logger.warning(
-                "Провайдер %s не смог ответить: %s",
+                "Провайдер %s не смог ответить (%s)",
                 provider.name,
-                exc,
+                type(exc).__name__,
             )
 
-    logger.error("Все AI-провайдеры недоступны: %s", last_error)
+    logger.error(
+        "Все AI-провайдеры недоступны (%s)",
+        type(last_error).__name__ if last_error else "unknown",
+    )
     raise HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
         detail="Не удалось получить ответ от AI-провайдера.",
@@ -88,7 +95,10 @@ async def chat(request: ChatRequest) -> ChatResponse:
 
 
 @router.post("/stream")
-async def chat_stream(request: ChatRequest) -> StreamingResponse:
+async def chat_stream(
+    request: ChatRequest,
+    _user_id: Annotated[str, Depends(authorize_chat)],
+) -> StreamingResponse:
     message = request.message.strip()
 
     if not message:
@@ -130,9 +140,9 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             except (RuntimeError, ValueError) as exc:
                 last_error = exc
                 logger.warning(
-                    "Провайдер %s не смог завершить поток: %s",
+                    "Провайдер %s не смог завершить поток (%s)",
                     provider.name,
-                    exc,
+                    type(exc).__name__,
                 )
 
                 if received_text:
@@ -142,7 +152,10 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
                     )
                     return
 
-        logger.error("Все AI-провайдеры недоступны: %s", last_error)
+        logger.error(
+            "Все AI-провайдеры недоступны (%s)",
+            type(last_error).__name__ if last_error else "unknown",
+        )
         yield sse_event(
             "error",
             {"message": "Не удалось получить ответ от AI-провайдеров."},

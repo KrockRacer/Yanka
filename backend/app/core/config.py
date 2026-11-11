@@ -2,6 +2,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +12,10 @@ class Settings(BaseSettings):
     app_host: str = "127.0.0.1"
     app_port: int = 8000
     log_level: str = "INFO"
+    firebase_project_id: str = ""
+    chat_rate_limit_requests: int = Field(default=10, ge=1)
+    chat_rate_limit_window_seconds: int = Field(default=60, ge=1)
+    cors_allowed_origins: str = "http://localhost:5173"
 
     # API keys
     gemini_api_key: str = ""

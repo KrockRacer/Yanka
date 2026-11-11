@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 
 import app.api.routes.chat as chat_module
+import pytest
+from app.core.auth import authorize_chat
 from app.main import app
 from app.providers.base import BaseAIProvider
 from fastapi.testclient import TestClient
@@ -84,6 +86,13 @@ class UnusedProvider(BaseAIProvider):
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def authenticated_chat_requests():
+    app.dependency_overrides[authorize_chat] = lambda: "test-user"
+    yield
+    app.dependency_overrides.pop(authorize_chat, None)
 
 
 def test_stream_falls_back_to_second_provider(monkeypatch) -> None:

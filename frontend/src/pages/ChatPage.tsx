@@ -4,12 +4,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import MessageContent from '../components/MessageContent'
 import Zorka from '../components/Zorka'
 import { useChats } from '../contexts/ChatsContext'
+import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { generateId } from '../lib/ids'
-import { getServerErrorDetail, parseSSEBlock, parseServerErrorBody } from '../lib/sse'
+import { getServerErrorDetail, parseSSEBlock } from '../lib/sse'
 import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
 
 const API_URL = '/api/v1/chat/stream'
@@ -58,6 +59,7 @@ function getApiErrorMessage(status: number | undefined, t: ReturnType<typeof get
 export default function ChatPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { getChatIdToken } = useAuth()
   const { getConversation, saveConversation } = useChats()
   const { settings } = useSettings()
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -414,11 +416,13 @@ export default function ChatPage() {
     }
 
     try {
+      const idToken = await getChatIdToken()
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
+          Authorization: `Bearer ${idToken}`,
         },
         signal: controller.signal,
         body: JSON.stringify({
@@ -428,12 +432,7 @@ export default function ChatPage() {
       })
 
       if (!response.ok) {
-        const body = await response.text()
-        console.error('Chat API request failed', {
-          status: response.status,
-          detail: parseServerErrorBody(body),
-          body,
-        })
+        console.error('Chat API request failed', { status: response.status })
         throw {
           kind: 'api',
           status: response.status,
