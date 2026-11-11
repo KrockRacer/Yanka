@@ -143,8 +143,8 @@ async def chat_stream(
                     await queue.put(("token", chunk))
             except LLMError as exc:
                 await queue.put(("error", exc.code))
-            except Exception:
-                logger.exception("unexpected llm stream failure")
+            except Exception:  # noqa: BLE001 - safety net, details stay internal
+                logger.error("unexpected llm stream failure")
                 await queue.put(("error", LLM_UNAVAILABLE))
             else:
                 await queue.put(("done", ""))

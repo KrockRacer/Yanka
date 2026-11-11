@@ -141,6 +141,8 @@ class GeminiLLM:
                         random.uniform(0, self.retry_pause_max_seconds)
                     )
 
+                started = time.monotonic()
+
                 try:
                     async for chunk in self._stream_attempt(
                         provider, message, history
@@ -158,11 +160,13 @@ class GeminiLLM:
                         self.breaker.record_failure()
 
                     logger.warning(
-                        "llm attempt failed role=%s model=%s attempt=%d code=%s",
+                        "llm attempt failed role=%s model=%s attempt=%d "
+                        "code=%s elapsed=%.2fs",
                         role,
                         provider.model,
                         try_number,
                         exc.code,
+                        time.monotonic() - started,
                     )
 
                     if not exc.transient:
