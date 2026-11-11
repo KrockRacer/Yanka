@@ -56,6 +56,31 @@ pytest
 ruff check .
 ```
 
+## LLM: модели и поведение
+
+Модели задаются только в `.env`: `GEMINI_MODEL` — основная, необязательная
+`GEMINI_FALLBACK_MODEL` — запасная (пусто — работа с одной моделью). Уровень
+размышления — `GEMINI_THINKING_LEVEL` (`low`, `medium`, `high`). Не используйте
+алиасы `*-latest`: провайдер может сменить их без предупреждения.
+
+При ошибке основной модели backend один раз повторяет запрос и затем сразу
+переходит на запасную при 503, 429, сетевой ошибке или если первый токен не
+пришёл за `LLM_FIRST_TOKEN_BUDGET_SECONDS`. Ошибки 400/403/404 не повторяются.
+После `LLM_BREAKER_THRESHOLD` отказов основной модели за
+`LLM_BREAKER_WINDOW_SECONDS` запросы на это окно идут сразу на запасную.
+Общий потолок ответа — `LLM_TIMEOUT_SECONDS`, иначе ответ прерывается кодом
+`llm_timeout`.
+
+Проверка модели без запуска сервера (один короткий запрос):
+
+```powershell
+python scripts/check_model.py
+python scripts/check_model.py gemini-3.6-flash
+```
+
+Коды ошибок API и SSE: `model_unavailable`, `quota_exceeded`,
+`llm_unavailable`, `provider_auth_error`, `llm_timeout`.
+
 ## Секреты
 
 Реальные ключи хранятся только в локальном `.env` или в защищённом окружении сервера. `.env` исключён из Git. Никогда не вставляйте ключи в исходный код, README или frontend.
