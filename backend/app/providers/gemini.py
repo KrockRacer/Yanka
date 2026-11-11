@@ -1,27 +1,43 @@
+import logging
 from collections.abc import AsyncIterator
 
+import httpx
 from google import genai
 from google.genai import errors, types
 
 from app.core.config import settings
-from app.providers.base import BaseAIProvider
+from app.providers.errors import (
+    LLM_UNAVAILABLE,
+    MODEL_UNAVAILABLE,
+    PROVIDER_AUTH_ERROR,
+    QUOTA_EXCEEDED,
+    LLMError,
+)
 from app.providers.prompts import SYSTEM_INSTRUCTION
 
+logger = logging.getLogger(__name__)
 
-class GeminiProvider(BaseAIProvider):
-    """Gemini з аўтаматычным выбарам мадэлі і streaming."""
+_THINKING_LEVELS = {
+    "low": types.ThinkingLevel.LOW,
+    "medium": types.ThinkingLevel.MEDIUM,
+    "high": types.ThinkingLevel.HIGH,
+}
 
-    name = "gemini"
 
-    def __init__(self) -> None:
+class GeminiProvider:
+    """Одна модель Gemini: streaming, уровень размышления, разбор ошибок."""
+
+    def __init__(self, model: str) -> None:
         if not settings.gemini_api_key:
-            raise RuntimeError("GEMINI_API_KEY не зададзены ў .env")
+            raise LLMError(
+                LLM_UNAVAILABLE,
+                reason="GEMINI_API_KEY is not configured",
+            )
 
-        self.client = genai.Client(api_key=settings.gemini_api_key)
-        self.last_used_model: str | None = None
-        self.current_model: str | None = None
+        self.model = model
+        self._client = genai.Client(api_key=settings.gemini_api_key)
 
-    def _build_contents(
+    def _contents(
         self,
         message: str,
         history: list[dict[str, str]] | None,
@@ -45,97 +61,105 @@ class GeminiProvider(BaseAIProvider):
         )
         return contents
 
-    def _generation_config(self) -> types.GenerateContentConfig:
-        return types.GenerateContentConfig(
+    def _config(self, *, with_thinking: bool) -> types.GenerateContentConfig:
+        config = types.GenerateContentConfig(
             max_output_tokens=settings.llm_max_output_tokens,
+            temperature=settings.llm_temperature,
             system_instruction=SYSTEM_INSTRUCTION,
         )
 
-    def _model_chain(self) -> list[str]:
-        """Primary model first, optional fallback model second."""
-        models = [settings.gemini_model]
-        fallback = settings.fallback_model
-        if fallback:
-            models.append(fallback)
-        return models
+        if with_thinking:
+            config.thinking_config = types.ThinkingConfig(
+                thinking_level=_THINKING_LEVELS[settings.gemini_thinking_level],
+            )
 
-    async def generate(
-        self,
-        message: str,
-        history: list[dict[str, str]] | None = None,
-    ) -> str:
-        last_error: Exception | None = None
-        contents = self._build_contents(message, history)
+        return config
 
-        for model in self._model_chain():
-            self.current_model = model
+    @staticmethod
+    def _is_thinking_level_error(exc: errors.APIError) -> bool:
+        if exc.code != 400:
+            return False
+        text = (exc.message or str(exc)).lower()
+        return "thinking" in text or "thought" in text
 
-            try:
-                response = await self.client.aio.models.generate_content(
-                    model=model,
-                    contents=contents,
-                    config=self._generation_config(),
-                )
-                answer = response.text
+    @staticmethod
+    def _llm_error(exc: errors.APIError) -> LLMError:
+        if exc.code == 404:
+            return LLMError(MODEL_UNAVAILABLE, reason=f"provider 404 {exc.status}")
 
-                if not answer:
-                    raise RuntimeError("Gemini вярнуў пусты адказ")
+        if exc.code == 429:
+            return LLMError(
+                QUOTA_EXCEEDED,
+                transient=True,
+                breaker_failure=True,
+                reason=f"provider 429 {exc.status}",
+            )
 
-                self.last_used_model = model
-                return answer
+        if exc.code == 503:
+            return LLMError(
+                LLM_UNAVAILABLE,
+                transient=True,
+                breaker_failure=True,
+                reason=f"provider 503 {exc.status}",
+            )
 
-            except (errors.APIError, RuntimeError, ValueError) as exc:
-                last_error = exc
+        if exc.code >= 500:
+            return LLMError(
+                LLM_UNAVAILABLE,
+                transient=True,
+                reason=f"provider {exc.code} {exc.status}",
+            )
 
-        self.current_model = None
-        raise RuntimeError(
-            "Не ўдалося атрымаць адказ ні ад адной мадэлі Gemini"
-        ) from last_error
+        return LLMError(
+            PROVIDER_AUTH_ERROR,
+            reason=f"provider {exc.code} {exc.status}",
+        )
 
-    async def generate_stream(
+    async def stream(
         self,
         message: str,
         history: list[dict[str, str]] | None = None,
     ) -> AsyncIterator[str]:
-        last_error: Exception | None = None
-        contents = self._build_contents(message, history)
+        contents = self._contents(message, history)
 
-        for model in self._model_chain():
-            self.current_model = model
-            received_text = False
+        for use_thinking in (True, False):
+            yielded = False
 
             try:
-                stream = await self.client.aio.models.generate_content_stream(
-                    model=model,
+                response = await self._client.aio.models.generate_content_stream(
+                    model=self.model,
                     contents=contents,
-                    config=self._generation_config(),
+                    config=self._config(with_thinking=use_thinking),
                 )
 
-                async for chunk in stream:
+                async for chunk in response:
                     if chunk.text:
-                        received_text = True
+                        yielded = True
                         yield chunk.text
 
-                if received_text:
-                    self.last_used_model = model
-                    self.current_model = None
+                if yielded:
                     return
 
-                last_error = RuntimeError(
-                    f"Мадэль {model} вярнула пусты адказ"
+                raise LLMError(
+                    LLM_UNAVAILABLE,
+                    reason="empty response from model",
                 )
 
-            except (errors.APIError, RuntimeError, ValueError) as exc:
-                if received_text:
-                    self.last_used_model = model
-                    self.current_model = None
-                    raise RuntimeError(
-                        "Паток адказу быў перапынены"
-                    ) from exc
+            except errors.APIError as exc:
+                if use_thinking and not yielded and self._is_thinking_level_error(exc):
+                    logger.warning(
+                        "gemini model %s rejected the thinking level (HTTP %s): "
+                        "retrying once without it",
+                        self.model,
+                        exc.code,
+                    )
+                    continue
 
-                last_error = exc
+                raise self._llm_error(exc) from exc
 
-        self.current_model = None
-        raise RuntimeError(
-            "Не ўдалося атрымаць патокавы адказ ні ад адной мадэлі Gemini"
-        ) from last_error
+            except httpx.HTTPError as exc:
+                raise LLMError(
+                    LLM_UNAVAILABLE,
+                    transient=True,
+                    reason=f"network error {type(exc).__name__}",
+                ) from exc

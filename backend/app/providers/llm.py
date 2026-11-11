@@ -1,0 +1,185 @@
+import asyncio
+import contextlib
+import logging
+import random
+import time
+from collections import deque
+from collections.abc import AsyncIterator, Callable
+
+from app.core.config import settings
+from app.providers.errors import LLM_UNAVAILABLE, LLMError
+from app.providers.gemini import GeminiProvider
+
+logger = logging.getLogger(__name__)
+
+RETRY_PAUSE_MAX_SECONDS = 1.5
+
+
+class CircuitBreaker:
+    """Предохранитель в памяти процесса.
+
+    После порогового числа отказов основной модели за окно отправляет запросы
+    сразу на запасную модель на время окна, затем снова допускает основную.
+    """
+
+    def __init__(
+        self,
+        threshold: int,
+        window_seconds: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.threshold = threshold
+        self.window_seconds = window_seconds
+        self._clock = clock
+        self._failures: deque[float] = deque()
+        self._open_until = 0.0
+
+    def allow_primary(self) -> bool:
+        return self._clock() >= self._open_until
+
+    def record_failure(self) -> bool:
+        now = self._clock()
+        self._failures.append(now)
+
+        while self._failures and now - self._failures[0] >= self.window_seconds:
+            self._failures.popleft()
+
+        if len(self._failures) >= self.threshold:
+            self._open_until = now + self.window_seconds
+            self._failures.clear()
+            return True
+
+        return False
+
+    def reset(self) -> None:
+        self._failures.clear()
+        self._open_until = 0.0
+
+
+_breaker = CircuitBreaker(
+    threshold=settings.llm_breaker_threshold,
+    window_seconds=settings.llm_breaker_window_seconds,
+)
+
+
+class GeminiLLM:
+    """Основная модель Gemini с одним коротким повтором и быстрой запасной."""
+
+    def __init__(
+        self,
+        primary: GeminiProvider,
+        fallback: GeminiProvider | None,
+        breaker: CircuitBreaker,
+        *,
+        first_token_budget_seconds: float,
+        retry_pause_max_seconds: float = RETRY_PAUSE_MAX_SECONDS,
+    ) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.breaker = breaker
+        self.first_token_budget_seconds = first_token_budget_seconds
+        self.retry_pause_max_seconds = retry_pause_max_seconds
+
+    async def _stream_attempt(
+        self,
+        provider: GeminiProvider,
+        message: str,
+        history: list[dict[str, str]] | None,
+    ) -> AsyncIterator[str]:
+        generator = provider.stream(message, history)
+
+        try:
+            try:
+                first = await asyncio.wait_for(
+                    anext(generator),
+                    self.first_token_budget_seconds,
+                )
+            except TimeoutError:
+                raise LLMError(
+                    LLM_UNAVAILABLE,
+                    transient=True,
+                    reason="first token budget exceeded",
+                ) from None
+            except StopAsyncIteration:
+                raise LLMError(
+                    LLM_UNAVAILABLE,
+                    reason="empty response from model",
+                ) from None
+
+            yield first
+
+            async for chunk in generator:
+                yield chunk
+        finally:
+            with contextlib.suppress(Exception):
+                await generator.aclose()
+
+    async def stream(
+        self,
+        message: str,
+        history: list[dict[str, str]] | None = None,
+    ) -> AsyncIterator[str]:
+        attempts: list[tuple[str, GeminiProvider]] = []
+
+        if self.breaker.allow_primary() or self.fallback is None:
+            attempts.append(("primary", self.primary))
+        else:
+            logger.info("circuit breaker open: skipping the primary model")
+
+        if self.fallback is not None:
+            attempts.append(("fallback", self.fallback))
+
+        last_error: LLMError | None = None
+        yielded = False
+
+        for role, provider in attempts:
+            tries = 2 if role == "primary" else 1
+
+            for try_number in range(1, tries + 1):
+                if try_number > 1:
+                    await asyncio.sleep(
+                        random.uniform(0, self.retry_pause_max_seconds)
+                    )
+
+                try:
+                    async for chunk in self._stream_attempt(
+                        provider, message, history
+                    ):
+                        yielded = True
+                        yield chunk
+                    return
+                except LLMError as exc:
+                    if yielded:
+                        raise
+
+                    last_error = exc
+
+                    if role == "primary" and exc.breaker_failure:
+                        self.breaker.record_failure()
+
+                    logger.warning(
+                        "llm attempt failed role=%s model=%s attempt=%d code=%s",
+                        role,
+                        provider.model,
+                        try_number,
+                        exc.code,
+                    )
+
+                    if not exc.transient:
+                        raise
+
+        raise last_error if last_error is not None else LLMError(LLM_UNAVAILABLE)
+
+
+def build_llm() -> GeminiLLM:
+    primary = GeminiProvider(settings.gemini_model)
+    fallback = (
+        GeminiProvider(settings.fallback_model) if settings.fallback_model else None
+    )
+
+    return GeminiLLM(
+        primary,
+        fallback,
+        _breaker,
+        first_token_budget_seconds=settings.llm_first_token_budget_seconds,
+    )

@@ -1,14 +1,24 @@
+import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.core.auth import authorize_chat
-from app.providers.factory import build_providers
+from app.core.config import settings
+from app.providers.errors import (
+    LLM_TIMEOUT,
+    LLM_UNAVAILABLE,
+    QUOTA_EXCEEDED,
+    LLMError,
+    message_for,
+)
+from app.providers.llm import build_llm
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +36,6 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
-    provider: Literal["gemini"]
-    model: str
     answer: str
 
 
@@ -44,6 +52,26 @@ def sse_event(event: str, data: dict[str, str]) -> str:
     return f"event: {event}\ndata: {payload}\n\n"
 
 
+def _retry_after(code: str) -> int | None:
+    if code in (LLM_UNAVAILABLE, QUOTA_EXCEEDED):
+        return int(settings.llm_breaker_window_seconds)
+    return None
+
+
+def _error_response(exc: LLMError) -> JSONResponse:
+    headers: dict[str, str] = {}
+    retry_after = _retry_after(exc.code)
+
+    if retry_after is not None:
+        headers["Retry-After"] = str(retry_after)
+
+    return JSONResponse(
+        status_code=exc.http_status,
+        content={"code": exc.code, "message": exc.message},
+        headers=headers or None,
+    )
+
+
 @router.post("", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
@@ -58,40 +86,29 @@ async def chat(
         )
 
     try:
-        providers = build_providers()
-    except RuntimeError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="AI-провайдеры не настроены. Проверьте API-ключи в .env.",
-        ) from exc
+        llm = build_llm()
+    except LLMError as exc:
+        logger.error("llm is not available: %s", exc.reason)
+        return _error_response(exc)
 
     history = prepare_history(request)
-    last_error: Exception | None = None
+    parts: list[str] = []
 
-    for provider in providers:
-        try:
-            answer = await provider.generate(message, history)
-            return ChatResponse(
-                provider=provider.name,
-                model=provider.last_used_model or "",
-                answer=answer,
-            )
-        except (RuntimeError, ValueError) as exc:
-            last_error = exc
-            logger.warning(
-                "Провайдер %s не смог ответить (%s)",
-                provider.name,
-                type(exc).__name__,
-            )
+    try:
+        async with asyncio.timeout(settings.llm_timeout_seconds):
+            async for chunk in llm.stream(message, history):
+                parts.append(chunk)
+    except LLMError as exc:
+        return _error_response(exc)
+    except TimeoutError:
+        return _error_response(LLMError(LLM_TIMEOUT))
 
-    logger.error(
-        "Все AI-провайдеры недоступны (%s)",
-        type(last_error).__name__ if last_error else "unknown",
-    )
-    raise HTTPException(
-        status_code=status.HTTP_502_BAD_GATEWAY,
-        detail="Не удалось получить ответ от AI-провайдера.",
-    ) from None
+    answer = "".join(parts)
+
+    if not answer:
+        return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
+
+    return ChatResponse(answer=answer)
 
 
 @router.post("/stream")
@@ -108,58 +125,34 @@ async def chat_stream(
         )
 
     try:
-        providers = build_providers()
-    except RuntimeError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="AI-провайдеры не настроены. Проверьте API-ключи в .env.",
-        ) from exc
+        llm = build_llm()
+    except LLMError as exc:
+        logger.error("llm is not available: %s", exc.reason)
+        return _error_response(exc)
 
     history = prepare_history(request)
 
     async def generate() -> AsyncIterator[str]:
-        last_error: Exception | None = None
+        stream = llm.stream(message, history)
 
-        for provider in providers:
-            received_text = False
-
-            try:
-                async for chunk in provider.generate_stream(message, history):
-                    received_text = True
+        try:
+            async with asyncio.timeout(settings.llm_timeout_seconds):
+                async for chunk in stream:
                     yield sse_event("token", {"text": chunk})
+        except LLMError as exc:
+            yield sse_event("error", {"code": exc.code, "message": exc.message})
+            return
+        except TimeoutError:
+            yield sse_event(
+                "error",
+                {"code": LLM_TIMEOUT, "message": message_for(LLM_TIMEOUT)},
+            )
+            return
+        finally:
+            with contextlib.suppress(Exception):
+                await stream.aclose()
 
-                if provider.last_used_model:
-                    yield sse_event(
-                        "model",
-                        {"model": provider.last_used_model},
-                    )
-
-                yield sse_event("done", {"status": "ok"})
-                return
-
-            except (RuntimeError, ValueError) as exc:
-                last_error = exc
-                logger.warning(
-                    "Провайдер %s не смог завершить поток (%s)",
-                    provider.name,
-                    type(exc).__name__,
-                )
-
-                if received_text:
-                    yield sse_event(
-                        "error",
-                        {"message": "Поток ответа прерван. Попробуй ещё раз."},
-                    )
-                    return
-
-        logger.error(
-            "Все AI-провайдеры недоступны (%s)",
-            type(last_error).__name__ if last_error else "unknown",
-        )
-        yield sse_event(
-            "error",
-            {"message": "Не удалось получить ответ от AI-провайдеров."},
-        )
+        yield sse_event("done", {"status": "ok"})
 
     return StreamingResponse(
         generate(),
