@@ -172,8 +172,17 @@ async def chat_stream(
     history = prepare_history(request)
     guard = _StreamGuard(access)
 
+    def usage_fields() -> dict[str, object]:
+        if access is None or not access.is_guest:
+            return {}
+
+        return {
+            "remaining": access.remaining,
+            "limit": settings.guest_message_limit,
+        }
+
     async def generate() -> AsyncIterator[str]:
-        yield sse_event("status", {"status": "thinking"})
+        yield sse_event("status", {"status": "thinking", **usage_fields()})
 
         queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
 
@@ -211,13 +220,22 @@ async def chat_stream(
                         guard.mark_answered()
                         yield sse_event("token", {"text": payload})
                     elif kind == "error":
-                        yield sse_event(
-                            "error",
-                            {"code": payload, "message": message_for(payload)},
-                        )
+                        error_data: dict[str, object] = {
+                            "code": payload,
+                            "message": message_for(payload),
+                        }
+                        retry_after = _retry_after(payload)
+
+                        if retry_after is not None:
+                            error_data["retry_after"] = retry_after
+
+                        yield sse_event("error", error_data)
                         return
                     else:
-                        yield sse_event("done", {"status": "ok"})
+                        yield sse_event(
+                            "done",
+                            {"status": "ok", **usage_fields()},
+                        )
                         return
         except TimeoutError:
             yield sse_event(

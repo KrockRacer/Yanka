@@ -4,9 +4,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app.api.routes.chat import router as chat_router
+from app.api.routes.chat import sse_event
 from app.core.auth import ChatLimitError, get_limit_store
 from app.core.config import settings
 
@@ -34,17 +35,33 @@ app = FastAPI(
 
 @app.exception_handler(ChatLimitError)
 async def chat_limit_error_handler(
-    _request: Request,
+    request: Request,
     exc: ChatLimitError,
-) -> JSONResponse:
+) -> Response:
     headers: dict[str, str] = {}
 
     if exc.retry_after is not None:
         headers["Retry-After"] = str(exc.retry_after)
 
+    payload: dict[str, object] = {"code": exc.code, "message": exc.message}
+
+    if exc.retry_after is not None:
+        payload["retry_after"] = exc.retry_after
+
+    if exc.limit is not None:
+        payload["limit"] = exc.limit
+
+    if request.url.path.endswith("/chat/stream"):
+        return Response(
+            content=sse_event("error", payload),
+            status_code=exc.http_status,
+            media_type="text/event-stream",
+            headers=headers or None,
+        )
+
     return JSONResponse(
         status_code=exc.http_status,
-        content={"code": exc.code, "message": exc.message},
+        content=payload,
         headers=headers or None,
     )
 

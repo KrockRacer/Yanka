@@ -280,6 +280,74 @@ def test_stream_guard_refunds_only_without_tokens() -> None:
     assert asyncio.run(get_limit_store().guest_usage("guest-guard")) == 1
 
 
+def test_guest_stream_reports_remaining_and_limit(monkeypatch) -> None:
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="guest-remaining", is_guest=True)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("hello"))
+
+    response = TestClient(app).post(
+        "/api/v1/chat/stream",
+        json={"message": "ping"},
+    )
+
+    assert response.status_code == 200
+    assert response.text.count('"remaining": 6') == 2
+    assert response.text.count('"limit": 7') == 2
+
+
+def test_registered_stream_has_no_remaining(monkeypatch) -> None:
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="user-remaining", is_guest=False)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("hello"))
+
+    response = TestClient(app).post(
+        "/api/v1/chat/stream",
+        json={"message": "ping"},
+    )
+
+    assert response.status_code == 200
+    assert "remaining" not in response.text
+
+
+def test_guest_limit_is_returned_as_sse_error(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "guest_message_limit", 1)
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="guest-sse-limit", is_guest=True)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("hello"))
+    client = TestClient(app)
+
+    first = client.post("/api/v1/chat/stream", json={"message": "ping"})
+    second = client.post("/api/v1/chat/stream", json={"message": "ping"})
+
+    assert first.status_code == 200
+    assert second.status_code == 403
+    assert second.headers["content-type"].startswith("text/event-stream")
+    assert "event: error" in second.text
+    assert '"code": "guest_limit"' in second.text
+    assert '"limit": 1' in second.text
+
+
+def test_rate_limit_is_returned_with_retry_after(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "guest_rate_per_minute", 1)
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="guest-sse-rate", is_guest=True)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("hello"))
+    client = TestClient(app)
+
+    first = client.post("/api/v1/chat/stream", json={"message": "ping"})
+    second = client.post("/api/v1/chat/stream", json={"message": "ping"})
+
+    assert first.status_code == 200
+    assert second.status_code == 429
+    assert int(second.headers["retry-after"]) >= 1
+    assert '"code": "rate_limited"' in second.text
+    assert '"retry_after":' in second.text
+
+
 def test_raw_forwarded_header_does_not_change_client_ip() -> None:
     request = make_request(
         headers=[(b"x-forwarded-for", b"203.0.113.9")],

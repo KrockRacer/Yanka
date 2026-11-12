@@ -226,6 +226,7 @@ class ChatLimitError(Exception):
         *,
         http_status: int,
         retry_after: int | None = None,
+        limit: int | None = None,
     ) -> None:
         super().__init__(code)
         self.code = code
@@ -234,6 +235,7 @@ class ChatLimitError(Exception):
         )
         self.http_status = http_status
         self.retry_after = retry_after
+        self.limit = limit
 
 
 class ChatLease:
@@ -343,6 +345,7 @@ async def authorize_chat(
             exc.code,
             http_status=http_status,
             retry_after=exc.retry_after,
+            limit=exc.limit,
         ) from None
     except Exception:
         lease.release()
