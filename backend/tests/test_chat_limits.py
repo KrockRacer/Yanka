@@ -13,6 +13,7 @@ from app.core.auth import (
 from app.core.config import settings
 from app.main import app
 from app.providers.errors import LLM_UNAVAILABLE, LLMError
+from app.providers.llm import CircuitBreaker, GeminiLLM
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
@@ -31,6 +32,38 @@ class StreamingLLM:
         self.chunks = chunks
 
     async def stream(self, message, history=None):
+        for chunk in self.chunks:
+            yield chunk
+
+
+class HookLLM:
+    def __init__(self) -> None:
+        self.hook = None
+
+    def set_provider_call_hook(self, hook) -> None:
+        self.hook = hook
+
+    async def stream(self, message, history=None):
+        if self.hook is not None:
+            await self.hook()
+        yield "hello"
+
+
+class HookProvider:
+    def __init__(self, model: str, *, chunks=(), error=None) -> None:
+        self.model = model
+        self.chunks = chunks
+        self.error = error
+        self.hook = None
+
+    def set_provider_call_hook(self, hook) -> None:
+        self.hook = hook
+
+    async def stream(self, message, history=None):
+        if self.hook is not None:
+            await self.hook()
+        if self.error is not None:
+            raise self.error
         for chunk in self.chunks:
             yield chunk
 
@@ -164,17 +197,56 @@ def test_guest_ip_daily_limit_shared_between_guests(monkeypatch) -> None:
     assert info.value.retry_after is not None
 
 
-def test_global_daily_limit(monkeypatch) -> None:
+def test_provider_call_limit_is_returned_as_sse_error(monkeypatch) -> None:
     monkeypatch.setattr(settings, "global_daily_limit", 1)
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="guest-provider-limit", is_guest=True)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: HookLLM())
+    client = TestClient(app)
 
-    run_allow("global-a", USER)
+    first = client.post("/api/v1/chat/stream", json={"message": "ping"})
+    second = client.post("/api/v1/chat/stream", json={"message": "ping"})
 
-    with pytest.raises(ChatLimitError) as info:
-        asyncio.run(authorize("global-b", USER))
+    assert first.status_code == 200
+    assert "event: token" in first.text
+    assert second.status_code == 200
+    assert '"code": "daily_capacity_reached"' in second.text
+    assert '"retry_after":' in second.text
+    store = get_limit_store()
+    assert asyncio.run(store.provider_calls()) == 1
+    assert asyncio.run(store.guest_usage("guest-provider-limit")) == 1
 
-    assert info.value.code == "daily_capacity_reached"
-    assert info.value.http_status == 503
-    assert info.value.retry_after is not None
+
+def test_provider_calls_count_retries_and_fallback() -> None:
+    store = get_limit_store()
+    asyncio.run(store.initialize())
+    async def hook() -> None:
+        await store.reserve_provider_call(10)
+
+    primary = HookProvider(
+        "primary",
+        error=LLMError(
+            LLM_UNAVAILABLE,
+            transient=True,
+            breaker_failure=True,
+        ),
+    )
+    fallback = HookProvider("fallback", chunks=("ok",))
+    llm = GeminiLLM(
+        primary,
+        fallback,
+        CircuitBreaker(threshold=100, window_seconds=60),
+        first_token_budget_seconds=1,
+        retry_pause_max_seconds=0,
+    )
+    llm.set_provider_call_hook(hook)
+
+    async def collect() -> list[str]:
+        return [chunk async for chunk in llm.stream("ping")]
+
+    assert asyncio.run(collect()) == ["ok"]
+    assert asyncio.run(store.provider_calls()) == 3
 
 
 def test_concurrent_request_and_slot_release() -> None:
@@ -281,20 +353,52 @@ def test_route_keeps_reservation_when_tokens_were_sent(monkeypatch) -> None:
     assert asyncio.run(get_limit_store().guest_usage("guest-token")) == 1
 
 
-def test_stream_guard_refunds_only_without_tokens() -> None:
+def test_stream_guard_does_not_refund_client_cancel_before_token() -> None:
     async def run() -> None:
-        access = await authorize("guest-guard", GUEST)
-        guard = chat_module._StreamGuard(access)
-        guard.mark_answered()
-        await guard.close()
-
-        access = await authorize("guest-guard", GUEST)
+        access = await authorize("guest-cancel-before", GUEST)
         guard = chat_module._StreamGuard(access)
         await guard.close()
 
     asyncio.run(run())
 
-    assert asyncio.run(get_limit_store().guest_usage("guest-guard")) == 1
+    assert asyncio.run(get_limit_store().guest_usage("guest-cancel-before")) == 1
+
+
+def test_stream_guard_does_not_refund_client_cancel_after_token() -> None:
+    async def run() -> None:
+        access = await authorize("guest-cancel-after", GUEST)
+        guard = chat_module._StreamGuard(access)
+        guard.mark_answered()
+        await guard.close()
+
+    asyncio.run(run())
+
+    assert asyncio.run(get_limit_store().guest_usage("guest-cancel-after")) == 1
+
+
+def test_stream_guard_refunds_server_error_before_token() -> None:
+    async def run() -> None:
+        access = await authorize("guest-server-error", GUEST)
+        guard = chat_module._StreamGuard(access)
+        guard.mark_server_error()
+        await guard.close()
+
+    asyncio.run(run())
+
+    assert asyncio.run(get_limit_store().guest_usage("guest-server-error")) == 0
+
+
+def test_stream_guard_does_not_refund_server_error_after_token() -> None:
+    async def run() -> None:
+        access = await authorize("guest-error-after", GUEST)
+        guard = chat_module._StreamGuard(access)
+        guard.mark_answered()
+        guard.mark_server_error()
+        await guard.close()
+
+    asyncio.run(run())
+
+    assert asyncio.run(get_limit_store().guest_usage("guest-error-after")) == 1
 
 
 def test_guest_stream_reports_remaining_and_limit(monkeypatch) -> None:

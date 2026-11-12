@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 CLEANUP_DAILY_DAYS = 35
 CLEANUP_GLOBAL_DAYS = 400
 CLEANUP_GUEST_DAYS = 180
@@ -137,6 +137,10 @@ class LimitStore:
             "CREATE TABLE IF NOT EXISTS global_daily ("
             "day TEXT PRIMARY KEY, used INTEGER NOT NULL DEFAULT 0)"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS provider_calls_daily ("
+            "day TEXT PRIMARY KEY, calls INTEGER NOT NULL DEFAULT 0)"
+        )
 
     def _migrate(self, connection: sqlite3.Connection) -> None:
         connection.execute("BEGIN IMMEDIATE")
@@ -153,6 +157,14 @@ class LimitStore:
 
             if version < 1:
                 self._create_schema(connection)
+
+            if version < 2:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS provider_calls_daily ("
+                    "day TEXT PRIMARY KEY, calls INTEGER NOT NULL DEFAULT 0)"
+                )
+
+            if version < SCHEMA_VERSION:
                 connection.execute(
                     "INSERT INTO meta (key, value) VALUES ('schema_version', ?) "
                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -201,6 +213,10 @@ class LimitStore:
             connection.execute("DELETE FROM user_daily WHERE day < ?", (cutoff_35,))
             connection.execute("DELETE FROM global_daily WHERE day < ?", (cutoff_400,))
             connection.execute(
+                "DELETE FROM provider_calls_daily WHERE day < ?",
+                (cutoff_400,),
+            )
+            connection.execute(
                 "DELETE FROM guest_usage WHERE last_seen < ?",
                 (cutoff_guest,),
             )
@@ -233,7 +249,6 @@ class LimitStore:
         guest_limit: int,
         user_daily_limit: int,
         guest_ip_daily_limit: int,
-        global_daily_limit: int,
         now: float,
     ) -> Reservation:
         day, retry_after = self._day_and_retry(now)
@@ -310,18 +325,10 @@ class LimitStore:
                 "INSERT OR IGNORE INTO global_daily (day, used) VALUES (?, 0)",
                 (day,),
             )
-            cursor = connection.execute(
-                "UPDATE global_daily SET used = used + 1 "
-                "WHERE day = ? AND used < ?",
-                (day, global_daily_limit),
+            connection.execute(
+                "UPDATE global_daily SET used = used + 1 WHERE day = ?",
+                (day,),
             )
-            if cursor.rowcount != 1:
-                raise LimitExceeded(
-                    "daily_capacity_reached",
-                    day=day,
-                    limit=global_daily_limit,
-                    retry_after=retry_after,
-                )
 
             if is_guest:
                 row = connection.execute(
@@ -360,7 +367,6 @@ class LimitStore:
         guest_limit: int,
         user_daily_limit: int,
         guest_ip_daily_limit: int,
-        global_daily_limit: int,
         now: float | None = None,
     ) -> Reservation:
         current = now if now is not None else time.time()
@@ -375,9 +381,53 @@ class LimitStore:
             guest_limit=guest_limit,
             user_daily_limit=user_daily_limit,
             guest_ip_daily_limit=guest_ip_daily_limit,
-            global_daily_limit=global_daily_limit,
             now=current,
         )
+
+    def _reserve_provider_call_sync(self, limit: int, now: float) -> None:
+        day, retry_after = self._day_and_retry(now)
+        connection = self._connect()
+
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT OR IGNORE INTO provider_calls_daily (day, calls) VALUES (?, 0)",
+                (day,),
+            )
+            cursor = connection.execute(
+                "UPDATE provider_calls_daily SET calls = calls + 1 "
+                "WHERE day = ? AND calls < ?",
+                (day, limit),
+            )
+            if cursor.rowcount != 1:
+                raise LimitExceeded(
+                    "daily_capacity_reached",
+                    day=day,
+                    limit=limit,
+                    retry_after=retry_after,
+                )
+
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    async def reserve_provider_call(
+        self,
+        limit: int,
+        now: float | None = None,
+    ) -> None:
+        current = now if now is not None else time.time()
+        await self.initialize()
+        await self._cleanup_if_due(current)
+
+        await asyncio.to_thread(self._reserve_provider_call_sync, limit, current)
+
+    def day(self, now: float | None = None) -> str:
+        current = now if now is not None else time.time()
+        return self._day_and_retry(current)[0]
 
     def _refund_sync(self, reservation: Reservation) -> None:
         connection = self._connect()
@@ -462,3 +512,20 @@ class LimitStore:
 
     async def guest_usage(self, uid: str) -> int:
         return await asyncio.to_thread(self._guest_usage_sync, uid)
+
+    def _provider_calls_sync(self, day: str) -> int:
+        connection = self._connect()
+
+        try:
+            row = connection.execute(
+                "SELECT calls FROM provider_calls_daily WHERE day = ?",
+                (day,),
+            ).fetchone()
+        finally:
+            connection.close()
+
+        return int(row[0]) if row is not None else 0
+
+    async def provider_calls(self, now: float | None = None) -> int:
+        current = now if now is not None else time.time()
+        return await asyncio.to_thread(self._provider_calls_sync, self.day(current))

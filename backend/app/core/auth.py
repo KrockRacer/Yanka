@@ -329,7 +329,6 @@ async def authorize_chat(
             guest_limit=settings.guest_message_limit,
             user_daily_limit=settings.user_daily_limit,
             guest_ip_daily_limit=settings.guest_ip_daily_limit,
-            global_daily_limit=settings.global_daily_limit,
         )
     except LimitExceeded as exc:
         lease.release()

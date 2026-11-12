@@ -9,7 +9,6 @@ LIMITS = {
     "guest_limit": 7,
     "user_daily_limit": 150,
     "guest_ip_daily_limit": 30,
-    "global_daily_limit": 1500,
 }
 
 
@@ -113,6 +112,25 @@ def test_refund_never_goes_negative(tmp_path) -> None:
         ).fetchone() == (0, 0)
 
 
+def test_provider_calls_stop_at_the_daily_limit_and_are_not_refunded(tmp_path) -> None:
+    store = make_store(tmp_path / "limits.sqlite3")
+    now = time.time()
+
+    asyncio.run(store.reserve_provider_call(2, now=now))
+    asyncio.run(store.reserve_provider_call(2, now=now))
+
+    with pytest.raises(LimitExceeded) as info:
+        asyncio.run(store.reserve_provider_call(2, now=now))
+
+    assert info.value.code == "daily_capacity_reached"
+    assert info.value.retry_after is not None
+    assert asyncio.run(store.provider_calls(now=now)) == 2
+
+    reservation = reserve_guest(store, uid="guest-provider-refund")
+    asyncio.run(store.refund(reservation))
+    assert asyncio.run(store.provider_calls(now=now)) == 2
+
+
 def test_cleanup_removes_old_rows(tmp_path) -> None:
     path = tmp_path / "limits.sqlite3"
     store = make_store(path)
@@ -137,6 +155,10 @@ def test_cleanup_removes_old_rows(tmp_path) -> None:
             (old_day,),
         )
         connection.execute(
+            "INSERT INTO provider_calls_daily (day, calls) VALUES (?, 4)",
+            (old_day,),
+        )
+        connection.execute(
             "INSERT INTO guest_usage (uid, used, first_seen, last_seen) "
             "VALUES ('old-guest', 2, 0, 0)"
         )
@@ -151,6 +173,9 @@ def test_cleanup_removes_old_rows(tmp_path) -> None:
         assert connection.execute("SELECT COUNT(*) FROM user_daily").fetchone()[0] == 1
         assert connection.execute("SELECT COUNT(*) FROM ip_daily").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM global_daily").fetchone()[0] == 0
+        assert connection.execute(
+            "SELECT COUNT(*) FROM provider_calls_daily"
+        ).fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM guest_usage").fetchone()[0] == 0
 
 

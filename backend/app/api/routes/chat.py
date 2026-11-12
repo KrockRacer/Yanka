@@ -10,9 +10,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from app.core.auth import ChatAccess, authorize_chat
+from app.core.auth import ChatAccess, authorize_chat, get_limit_store
 from app.core.config import settings
+from app.core.limits import LimitExceeded
 from app.providers.errors import (
+    DAILY_CAPACITY_REACHED,
     LLM_TIMEOUT,
     LLM_UNAVAILABLE,
     QUOTA_EXCEEDED,
@@ -53,15 +55,39 @@ def sse_event(event: str, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {payload}\n\n"
 
 
-def _retry_after(code: str) -> int | None:
-    if code in (LLM_UNAVAILABLE, QUOTA_EXCEEDED):
+def _retry_after(exc: LLMError) -> int | None:
+    if exc.retry_after is not None:
+        return exc.retry_after
+
+    if exc.code in (LLM_UNAVAILABLE, QUOTA_EXCEEDED):
         return int(settings.llm_breaker_window_seconds)
+
     return None
+
+
+def _attach_provider_call_hook(llm: object, access: ChatAccess | None) -> None:
+    if access is None:
+        return
+
+    async def reserve_provider_call() -> None:
+        try:
+            await get_limit_store().reserve_provider_call(settings.global_daily_limit)
+        except LimitExceeded as exc:
+            raise LLMError(
+                DAILY_CAPACITY_REACHED,
+                retry_after=exc.retry_after,
+                reason="global provider call limit reached",
+            ) from None
+
+    setter = getattr(llm, "set_provider_call_hook", None)
+
+    if callable(setter):
+        setter(reserve_provider_call)
 
 
 def _error_response(exc: LLMError) -> JSONResponse:
     headers: dict[str, str] = {}
-    retry_after = _retry_after(exc.code)
+    retry_after = _retry_after(exc)
 
     if retry_after is not None:
         headers["Retry-After"] = str(retry_after)
@@ -85,22 +111,27 @@ async def _release_access(access: ChatAccess | None, *, refund: bool) -> None:
 
 
 class _StreamGuard:
-    """Release the per-user slot and refund counters if no token was sent."""
+    """Release the slot and refund only on server errors before the first token."""
 
     def __init__(self, access: ChatAccess | None) -> None:
         self.access = access
         self.answered = False
+        self.refund_allowed = False
         self._closed = False
 
     def mark_answered(self) -> None:
         self.answered = True
+
+    def mark_server_error(self) -> None:
+        if not self.answered:
+            self.refund_allowed = True
 
     async def close(self) -> None:
         if self._closed:
             return
 
         self._closed = True
-        await _release_access(self.access, refund=not self.answered)
+        await _release_access(self.access, refund=self.refund_allowed)
 
 
 @router.post("", response_model=ChatResponse)
@@ -109,6 +140,8 @@ async def chat(
     access: Annotated[ChatAccess | None, Depends(authorize_chat)],
 ) -> ChatResponse | JSONResponse:
     answered = False
+    refund_allowed = False
+    received_token = False
 
     try:
         message = request.message.strip()
@@ -123,29 +156,38 @@ async def chat(
             llm = build_llm()
         except LLMError as exc:
             logger.error("llm is not available: %s", exc.reason)
+            refund_allowed = True
             return _error_response(exc)
 
+        _attach_provider_call_hook(llm, access)
         history = prepare_history(request)
         parts: list[str] = []
 
         try:
             async with asyncio.timeout(settings.llm_timeout_seconds):
                 async for chunk in llm.stream(message, history):
+                    received_token = True
                     parts.append(chunk)
         except LLMError as exc:
+            refund_allowed = not received_token
             return _error_response(exc)
         except TimeoutError:
+            refund_allowed = not received_token
             return _error_response(LLMError(LLM_TIMEOUT))
+        except Exception:
+            refund_allowed = not received_token
+            raise
 
         answer = "".join(parts)
 
         if not answer:
+            refund_allowed = not received_token
             return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
 
         answered = True
         return ChatResponse(answer=answer)
     finally:
-        await _release_access(access, refund=not answered)
+        await _release_access(access, refund=refund_allowed and not answered)
 
 
 @router.post("/stream", response_model=None)
@@ -156,7 +198,7 @@ async def chat_stream(
     message = request.message.strip()
 
     if not message:
-        await _release_access(access, refund=True)
+        await _release_access(access, refund=False)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Сообщение не должно быть пустым.",
@@ -169,6 +211,7 @@ async def chat_stream(
         await _release_access(access, refund=True)
         return _error_response(exc)
 
+    _attach_provider_call_hook(llm, access)
     history = prepare_history(request)
     guard = _StreamGuard(access)
 
@@ -184,17 +227,17 @@ async def chat_stream(
     async def generate() -> AsyncIterator[str]:
         yield sse_event("status", {"status": "thinking", **usage_fields()})
 
-        queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+        queue: asyncio.Queue[tuple[str, str | LLMError]] = asyncio.Queue()
 
         async def pump() -> None:
             try:
                 async for chunk in llm.stream(message, history):
                     await queue.put(("token", chunk))
             except LLMError as exc:
-                await queue.put(("error", exc.code))
+                await queue.put(("error", exc))
             except Exception:  # noqa: BLE001 - safety net, details stay internal
                 logger.error("unexpected llm stream failure")
-                await queue.put(("error", LLM_UNAVAILABLE))
+                await queue.put(("error", LLMError(LLM_UNAVAILABLE)))
             else:
                 await queue.put(("done", ""))
 
@@ -220,9 +263,10 @@ async def chat_stream(
                         guard.mark_answered()
                         yield sse_event("token", {"text": payload})
                     elif kind == "error":
+                        assert isinstance(payload, LLMError)
                         error_data: dict[str, object] = {
-                            "code": payload,
-                            "message": message_for(payload),
+                            "code": payload.code,
+                            "message": message_for(payload.code),
                         }
                         retry_after = _retry_after(payload)
 
@@ -230,6 +274,7 @@ async def chat_stream(
                             error_data["retry_after"] = retry_after
 
                         yield sse_event("error", error_data)
+                        guard.mark_server_error()
                         return
                     else:
                         yield sse_event(
@@ -242,6 +287,7 @@ async def chat_stream(
                 "error",
                 {"code": LLM_TIMEOUT, "message": message_for(LLM_TIMEOUT)},
             )
+            guard.mark_server_error()
         finally:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):

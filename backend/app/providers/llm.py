@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable
 
 from app.core.config import settings
 from app.providers.errors import LLM_UNAVAILABLE, LLMError
-from app.providers.gemini import GeminiProvider
+from app.providers.gemini import GeminiProvider, ProviderCallHook
 
 logger = logging.getLogger(__name__)
 
@@ -73,12 +73,22 @@ class GeminiLLM:
         *,
         first_token_budget_seconds: float,
         retry_pause_max_seconds: float = RETRY_PAUSE_MAX_SECONDS,
+        on_provider_call: ProviderCallHook | None = None,
     ) -> None:
         self.primary = primary
         self.fallback = fallback
         self.breaker = breaker
         self.first_token_budget_seconds = first_token_budget_seconds
         self.retry_pause_max_seconds = retry_pause_max_seconds
+        self.set_provider_call_hook(on_provider_call)
+
+    def set_provider_call_hook(self, hook: ProviderCallHook | None) -> None:
+        self.on_provider_call = hook
+
+        for provider in (self.primary, self.fallback):
+            setter = getattr(provider, "set_provider_call_hook", None)
+            if setter is not None:
+                setter(hook)
 
     async def _stream_attempt(
         self,

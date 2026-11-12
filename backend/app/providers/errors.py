@@ -3,6 +3,7 @@ QUOTA_EXCEEDED = "quota_exceeded"
 LLM_UNAVAILABLE = "llm_unavailable"
 PROVIDER_AUTH_ERROR = "provider_auth_error"
 LLM_TIMEOUT = "llm_timeout"
+DAILY_CAPACITY_REACHED = "daily_capacity_reached"
 
 _MESSAGES = {
     MODEL_UNAVAILABLE: "Модель недоступна. Попробуй ещё раз.",
@@ -10,6 +11,7 @@ _MESSAGES = {
     LLM_UNAVAILABLE: "Не удалось получить ответ. Попробуй ещё раз.",
     PROVIDER_AUTH_ERROR: "Сервис временно недоступен. Попробуй позже.",
     LLM_TIMEOUT: "Ответ формируется дольше обычного. Попробуй ещё раз.",
+    DAILY_CAPACITY_REACHED: "Дневной лимит сервиса исчерпан. Попробуй позже.",
 }
 
 _HTTP_STATUS = {
@@ -18,6 +20,7 @@ _HTTP_STATUS = {
     LLM_UNAVAILABLE: 503,
     PROVIDER_AUTH_ERROR: 503,
     LLM_TIMEOUT: 504,
+    DAILY_CAPACITY_REACHED: 503,
 }
 
 
@@ -36,6 +39,7 @@ class LLMError(Exception):
         http_status: int | None = None,
         transient: bool = False,
         breaker_failure: bool = False,
+        retry_after: int | None = None,
         reason: str = "",
     ) -> None:
         super().__init__(message or _MESSAGES[code])
@@ -44,4 +48,5 @@ class LLMError(Exception):
         self.http_status = http_status or _HTTP_STATUS[code]
         self.transient = transient
         self.breaker_failure = breaker_failure
+        self.retry_after = retry_after
         self.reason = reason

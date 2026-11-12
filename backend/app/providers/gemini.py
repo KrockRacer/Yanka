@@ -1,5 +1,5 @@
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import httpx
 from google import genai
@@ -17,6 +17,8 @@ from app.providers.prompts import SYSTEM_INSTRUCTION
 
 logger = logging.getLogger(__name__)
 
+ProviderCallHook = Callable[[], Awaitable[None]]
+
 _THINKING_LEVELS = {
     "low": types.ThinkingLevel.LOW,
     "medium": types.ThinkingLevel.MEDIUM,
@@ -27,7 +29,11 @@ _THINKING_LEVELS = {
 class GeminiProvider:
     """Одна модель Gemini: streaming, уровень размышления, разбор ошибок."""
 
-    def __init__(self, model: str) -> None:
+    def __init__(
+        self,
+        model: str,
+        on_provider_call: ProviderCallHook | None = None,
+    ) -> None:
         if not settings.gemini_api_key:
             raise LLMError(
                 LLM_UNAVAILABLE,
@@ -35,7 +41,11 @@ class GeminiProvider:
             )
 
         self.model = model
+        self.on_provider_call = on_provider_call
         self._client = genai.Client(api_key=settings.gemini_api_key)
+
+    def set_provider_call_hook(self, hook: ProviderCallHook | None) -> None:
+        self.on_provider_call = hook
 
     def _contents(
         self,
@@ -128,6 +138,9 @@ class GeminiProvider:
 
         for use_thinking in (True, False):
             yielded = False
+
+            if self.on_provider_call is not None:
+                await self.on_provider_call()
 
             try:
                 response = await self._client.aio.models.generate_content_stream(
