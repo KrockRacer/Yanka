@@ -8,8 +8,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
-from app.core.auth import authorize_chat
+from app.core.auth import ChatAccess, authorize_chat
 from app.core.config import settings
 from app.providers.errors import (
     LLM_TIMEOUT,
@@ -47,7 +48,7 @@ def prepare_history(request: ChatRequest) -> list[dict[str, str]]:
     ]
 
 
-def sse_event(event: str, data: dict[str, str]) -> str:
+def sse_event(event: str, data: dict[str, object]) -> str:
     payload = json.dumps(data, ensure_ascii=False)
     return f"event: {event}\ndata: {payload}\n\n"
 
@@ -72,53 +73,90 @@ def _error_response(exc: LLMError) -> JSONResponse:
     )
 
 
+async def _release_access(access: ChatAccess | None, *, refund: bool) -> None:
+    if access is None:
+        return
+
+    try:
+        if refund:
+            await access.refund()
+    finally:
+        access.release()
+
+
+class _StreamGuard:
+    """Release the per-user slot and refund counters if no token was sent."""
+
+    def __init__(self, access: ChatAccess | None) -> None:
+        self.access = access
+        self.answered = False
+        self._closed = False
+
+    def mark_answered(self) -> None:
+        self.answered = True
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+
+        self._closed = True
+        await _release_access(self.access, refund=not self.answered)
+
+
 @router.post("", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
-    _user_id: Annotated[str, Depends(authorize_chat)],
-) -> ChatResponse:
-    message = request.message.strip()
-
-    if not message:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Сообщение не должно быть пустым.",
-        )
+    access: Annotated[ChatAccess | None, Depends(authorize_chat)],
+) -> ChatResponse | JSONResponse:
+    answered = False
 
     try:
-        llm = build_llm()
-    except LLMError as exc:
-        logger.error("llm is not available: %s", exc.reason)
-        return _error_response(exc)
+        message = request.message.strip()
 
-    history = prepare_history(request)
-    parts: list[str] = []
+        if not message:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Сообщение не должно быть пустым.",
+            )
 
-    try:
-        async with asyncio.timeout(settings.llm_timeout_seconds):
-            async for chunk in llm.stream(message, history):
-                parts.append(chunk)
-    except LLMError as exc:
-        return _error_response(exc)
-    except TimeoutError:
-        return _error_response(LLMError(LLM_TIMEOUT))
+        try:
+            llm = build_llm()
+        except LLMError as exc:
+            logger.error("llm is not available: %s", exc.reason)
+            return _error_response(exc)
 
-    answer = "".join(parts)
+        history = prepare_history(request)
+        parts: list[str] = []
 
-    if not answer:
-        return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
+        try:
+            async with asyncio.timeout(settings.llm_timeout_seconds):
+                async for chunk in llm.stream(message, history):
+                    parts.append(chunk)
+        except LLMError as exc:
+            return _error_response(exc)
+        except TimeoutError:
+            return _error_response(LLMError(LLM_TIMEOUT))
 
-    return ChatResponse(answer=answer)
+        answer = "".join(parts)
+
+        if not answer:
+            return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
+
+        answered = True
+        return ChatResponse(answer=answer)
+    finally:
+        await _release_access(access, refund=not answered)
 
 
-@router.post("/stream")
+@router.post("/stream", response_model=None)
 async def chat_stream(
     request: ChatRequest,
-    _user_id: Annotated[str, Depends(authorize_chat)],
-) -> StreamingResponse:
+    access: Annotated[ChatAccess | None, Depends(authorize_chat)],
+) -> StreamingResponse | JSONResponse:
     message = request.message.strip()
 
     if not message:
+        await _release_access(access, refund=True)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Сообщение не должно быть пустым.",
@@ -128,9 +166,11 @@ async def chat_stream(
         llm = build_llm()
     except LLMError as exc:
         logger.error("llm is not available: %s", exc.reason)
+        await _release_access(access, refund=True)
         return _error_response(exc)
 
     history = prepare_history(request)
+    guard = _StreamGuard(access)
 
     async def generate() -> AsyncIterator[str]:
         yield sse_event("status", {"status": "thinking"})
@@ -168,6 +208,7 @@ async def chat_stream(
 
                     if kind == "token":
                         first_token = False
+                        guard.mark_answered()
                         yield sse_event("token", {"text": payload})
                     elif kind == "error":
                         yield sse_event(
@@ -187,6 +228,7 @@ async def chat_stream(
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
+            await guard.close()
 
     return StreamingResponse(
         generate(),
@@ -196,4 +238,5 @@ async def chat_stream(
             "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
         },
+        background=BackgroundTask(guard.close),
     )

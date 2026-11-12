@@ -25,7 +25,7 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def authenticated_chat_requests():
-    app.dependency_overrides[authorize_chat] = lambda: "test-user"
+    app.dependency_overrides[authorize_chat] = lambda: None
     yield
     app.dependency_overrides.pop(authorize_chat, None)
 

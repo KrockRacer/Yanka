@@ -24,6 +24,18 @@ class Settings(BaseSettings):
     rate_limit_salt: str = ""
     daily_reset_tz: str = "Europe/Minsk"
 
+    # Chat limits
+    guest_message_limit: int = Field(default=7, ge=0)
+    guest_rate_per_minute: int = Field(default=3, ge=1)
+    user_rate_per_minute: int = Field(default=10, ge=1)
+    guest_ip_rate_per_minute: int = Field(default=10, ge=1)
+    user_ip_rate_per_minute: int = Field(default=30, ge=1)
+    user_daily_limit: int = Field(default=150, ge=1)
+    guest_ip_daily_limit: int = Field(default=30, ge=1)
+    global_daily_limit: int = Field(default=1500, ge=1)
+    chat_kill_switch: bool = False
+    kill_switch_file: str = ""
+
     # Gemini API
     gemini_api_key: str = ""
 

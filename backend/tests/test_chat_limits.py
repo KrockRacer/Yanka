@@ -1,0 +1,325 @@
+import asyncio
+
+import app.api.routes.chat as chat_module
+import app.core.auth as auth_module
+import pytest
+from app.core.auth import (
+    AuthenticatedUser,
+    ChatLimitError,
+    authorize_chat,
+    get_limit_store,
+)
+from app.core.config import settings
+from app.main import app
+from app.providers.errors import LLM_UNAVAILABLE, LLMError
+from fastapi.testclient import TestClient
+from starlette.requests import Request
+
+GUEST = True
+USER = False
+
+
+class FailingLLM:
+    async def stream(self, message, history=None):
+        raise LLMError(LLM_UNAVAILABLE, reason="test failure")
+        yield ""  # pragma: no cover
+
+
+class StreamingLLM:
+    def __init__(self, *chunks: str) -> None:
+        self.chunks = chunks
+
+    async def stream(self, message, history=None):
+        for chunk in self.chunks:
+            yield chunk
+
+
+@pytest.fixture(autouse=True)
+def limit_environment(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "guest_db_path", str(tmp_path / "limits.sqlite3"))
+    monkeypatch.setattr(settings, "rate_limit_salt", "test-salt")
+    monkeypatch.setattr(settings, "daily_reset_tz", "Europe/Minsk")
+    monkeypatch.setattr(settings, "chat_kill_switch", False)
+    monkeypatch.setattr(settings, "kill_switch_file", "")
+    monkeypatch.setattr(settings, "chat_rate_limit_window_seconds", 60)
+    monkeypatch.setattr(settings, "guest_message_limit", 7)
+    monkeypatch.setattr(settings, "guest_rate_per_minute", 100)
+    monkeypatch.setattr(settings, "user_rate_per_minute", 100)
+    monkeypatch.setattr(settings, "guest_ip_rate_per_minute", 100)
+    monkeypatch.setattr(settings, "user_ip_rate_per_minute", 100)
+    monkeypatch.setattr(settings, "user_daily_limit", 150)
+    monkeypatch.setattr(settings, "guest_ip_daily_limit", 30)
+    monkeypatch.setattr(settings, "global_daily_limit", 1500)
+    monkeypatch.setattr(auth_module, "_limit_store", None)
+    monkeypatch.setattr(auth_module, "_minute_limiters", {})
+    monkeypatch.setattr(auth_module, "_active_uids", set())
+    yield
+    app.dependency_overrides.pop(auth_module.verify_firebase_id_token, None)
+
+
+def make_request(ip: str = "10.0.0.1", headers: list | None = None) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/chat",
+            "headers": headers or [],
+            "client": (ip, 12345),
+        }
+    )
+
+
+async def authorize(
+    uid: str,
+    is_guest: bool,
+    ip: str = "10.0.0.1",
+    headers: list | None = None,
+):
+    return await authorize_chat(
+        make_request(ip, headers),
+        AuthenticatedUser(uid=uid, is_guest=is_guest),
+    )
+
+
+def run_allow(uid: str, is_guest: bool, ip: str = "10.0.0.1"):
+    access = asyncio.run(authorize(uid, is_guest, ip))
+    access.release()
+    return access
+
+
+def test_guest_gets_seven_messages_then_guest_limit() -> None:
+    for _ in range(7):
+        run_allow("guest-7", GUEST)
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("guest-7", GUEST))
+
+    assert info.value.code == "guest_limit"
+    assert info.value.http_status == 403
+    assert info.value.retry_after is None
+    assert asyncio.run(get_limit_store().guest_usage("guest-7")) == 7
+
+
+def test_registered_user_is_not_limited_by_guest_quota(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "guest_message_limit", 0)
+
+    run_allow("user-1", USER)
+
+    assert asyncio.run(get_limit_store().guest_usage("user-1")) == 0
+
+
+def test_guest_minute_limit(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "guest_rate_per_minute", 1)
+
+    run_allow("guest-minute", GUEST)
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("guest-minute", GUEST))
+
+    assert info.value.code == "rate_limited"
+    assert info.value.http_status == 429
+    assert info.value.retry_after is not None
+    assert 1 <= info.value.retry_after <= 60
+
+
+def test_user_minute_limit(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "user_rate_per_minute", 1)
+
+    run_allow("user-minute", USER)
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("user-minute", USER))
+
+    assert info.value.code == "rate_limited"
+    assert info.value.http_status == 429
+
+
+def test_user_daily_limit(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "user_daily_limit", 1)
+
+    run_allow("user-daily", USER)
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("user-daily", USER))
+
+    assert info.value.code == "daily_limit_reached"
+    assert info.value.http_status == 429
+    assert info.value.retry_after is not None
+    assert info.value.retry_after > 0
+
+
+def test_guest_ip_daily_limit_shared_between_guests(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "guest_message_limit", 100)
+    monkeypatch.setattr(settings, "guest_ip_daily_limit", 2)
+
+    run_allow("guest-ip-a", GUEST, ip="10.0.0.5")
+    run_allow("guest-ip-b", GUEST, ip="10.0.0.5")
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("guest-ip-c", GUEST, ip="10.0.0.5"))
+
+    assert info.value.code == "guest_ip_limit"
+    assert info.value.http_status == 429
+    assert info.value.retry_after is not None
+
+
+def test_global_daily_limit(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "global_daily_limit", 1)
+
+    run_allow("global-a", USER)
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("global-b", USER))
+
+    assert info.value.code == "daily_capacity_reached"
+    assert info.value.http_status == 503
+    assert info.value.retry_after is not None
+
+
+def test_concurrent_request_and_slot_release() -> None:
+    async def run() -> None:
+        first = await authorize("guest-slot", GUEST)
+
+        with pytest.raises(ChatLimitError) as info:
+            await authorize("guest-slot", GUEST)
+        assert info.value.code == "concurrent_request"
+        assert info.value.http_status == 429
+
+        first.release()
+        next_access = await authorize("guest-slot", GUEST)
+        next_access.release()
+
+    asyncio.run(run())
+
+
+def test_slot_is_released_after_storage_error(monkeypatch) -> None:
+    class BrokenStore:
+        async def reserve(self, *args, **kwargs):
+            raise RuntimeError("db is down")
+
+    monkeypatch.setattr(auth_module, "_limit_store", BrokenStore())
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("guest-broken", GUEST))
+
+    assert info.value.code == "service_unavailable"
+    assert "guest-broken" not in auth_module._active_uids
+
+
+def test_kill_switch_variable_pauses_chat(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "chat_kill_switch", True)
+    asyncio.run(get_limit_store().initialize())
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("guest-paused", GUEST))
+
+    assert info.value.code == "service_paused"
+    assert info.value.http_status == 503
+    assert asyncio.run(get_limit_store().guest_usage("guest-paused")) == 0
+
+
+def test_kill_switch_file_is_checked_per_request(tmp_path, monkeypatch) -> None:
+    flag = tmp_path / "paused"
+    monkeypatch.setattr(settings, "kill_switch_file", str(flag))
+
+    flag.write_text("pause", encoding="utf-8")
+
+    with pytest.raises(ChatLimitError) as info:
+        asyncio.run(authorize("guest-flag", GUEST))
+    assert info.value.code == "service_paused"
+
+    flag.unlink()
+    run_allow("guest-flag", GUEST)
+
+
+def test_route_refunds_reservation_when_llm_fails_before_tokens(monkeypatch) -> None:
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="guest-refund", is_guest=True)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: FailingLLM())
+
+    response = TestClient(app).post(
+        "/api/v1/chat/stream",
+        json={"message": "ping"},
+    )
+
+    assert response.status_code == 200
+    assert "event: error" in response.text
+    assert asyncio.run(get_limit_store().guest_usage("guest-refund")) == 0
+
+
+def test_route_keeps_reservation_when_tokens_were_sent(monkeypatch) -> None:
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: (
+        AuthenticatedUser(uid="guest-token", is_guest=True)
+    )
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("hello"))
+
+    response = TestClient(app).post(
+        "/api/v1/chat/stream",
+        json={"message": "ping"},
+    )
+
+    assert response.status_code == 200
+    assert "event: token" in response.text
+    assert asyncio.run(get_limit_store().guest_usage("guest-token")) == 1
+
+
+def test_stream_guard_refunds_only_without_tokens() -> None:
+    async def run() -> None:
+        access = await authorize("guest-guard", GUEST)
+        guard = chat_module._StreamGuard(access)
+        guard.mark_answered()
+        await guard.close()
+
+        access = await authorize("guest-guard", GUEST)
+        guard = chat_module._StreamGuard(access)
+        await guard.close()
+
+    asyncio.run(run())
+
+    assert asyncio.run(get_limit_store().guest_usage("guest-guard")) == 1
+
+
+def test_raw_forwarded_header_does_not_change_client_ip() -> None:
+    request = make_request(
+        headers=[(b"x-forwarded-for", b"203.0.113.9")],
+    )
+
+    assert request.client.host == "10.0.0.1"
+
+
+def test_uvicorn_proxy_headers_uses_rightmost_untrusted_address() -> None:
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    captured: dict[str, str] = {}
+
+    async def capture_app(scope, receive, send):
+        captured["client"] = scope["client"][0]
+
+    middleware = ProxyHeadersMiddleware(capture_app, trusted_hosts=["127.0.0.1"])
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/",
+        "headers": [(b"x-forwarded-for", b"203.0.113.9, 198.51.100.7")],
+        "client": ("127.0.0.1", 40000),
+    }
+
+    async def receive():
+        return {"type": "http.request"}
+
+    async def send(message):
+        return None
+
+    asyncio.run(middleware(scope, receive, send))
+    assert captured["client"] == "198.51.100.7"
+
+
+def test_hashed_ip_is_stable_and_not_plain() -> None:
+    store = get_limit_store()
+    asyncio.run(store.initialize())
+    digest = store.hash_ip("203.0.113.9")
+
+    assert digest == store.hash_ip("203.0.113.9")
+    assert "203.0.113.9" not in digest
+    assert len(digest) == 64

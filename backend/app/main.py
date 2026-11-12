@@ -1,15 +1,52 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes.chat import router as chat_router
+from app.core.auth import ChatLimitError, get_limit_store
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    try:
+        await get_limit_store().initialize()
+    except RuntimeError as exc:
+        logger.error("chat limits configuration error: %s", exc)
+        raise
+
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     description="API для Янки 2.0",
+    lifespan=lifespan,
 )
+
+
+@app.exception_handler(ChatLimitError)
+async def chat_limit_error_handler(
+    _request: Request,
+    exc: ChatLimitError,
+) -> JSONResponse:
+    headers: dict[str, str] = {}
+
+    if exc.retry_after is not None:
+        headers["Retry-After"] = str(exc.retry_after)
+
+    return JSONResponse(
+        status_code=exc.http_status,
+        content={"code": exc.code, "message": exc.message},
+        headers=headers or None,
+    )
 
 app.add_middleware(
     CORSMiddleware,

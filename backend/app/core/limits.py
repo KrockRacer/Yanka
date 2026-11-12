@@ -64,6 +64,8 @@ class LimitStore:
         self._salt = salt.encode("utf-8")
         self.tz = self._load_timezone(tz_name)
         self._last_cleanup_day: str | None = None
+        self._initialized = False
+        self._init_lock = asyncio.Lock()
 
     @staticmethod
     def _load_timezone(tz_name: str):
@@ -85,14 +87,17 @@ class LimitStore:
         with contextlib.suppress(OSError):
             os.chmod(parent, 0o700)
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, *, configure_journal: bool = False) -> sqlite3.Connection:
         connection = sqlite3.connect(
             self.db_path,
             timeout=BUSY_TIMEOUT_MS / 1000,
             isolation_level=None,
         )
         connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-        connection.execute("PRAGMA journal_mode = WAL")
+
+        if configure_journal:
+            connection.execute("PRAGMA journal_mode = WAL")
+
         with contextlib.suppress(OSError):
             os.chmod(self.db_path, 0o600)
         return connection
@@ -161,7 +166,7 @@ class LimitStore:
 
     def _initialize_sync(self, now: float) -> None:
         self._ensure_parent_dir()
-        connection = self._connect()
+        connection = self._connect(configure_journal=True)
 
         try:
             self._migrate(connection)
@@ -172,8 +177,15 @@ class LimitStore:
         self._last_cleanup_day = self._day_and_retry(now)[0]
 
     async def initialize(self) -> None:
-        if self._last_cleanup_day is None:
+        if self._initialized:
+            return
+
+        async with self._init_lock:
+            if self._initialized:
+                return
+
             await asyncio.to_thread(self._initialize_sync, time.time())
+            self._initialized = True
 
     def _cleanup_sync(self, now: float) -> None:
         today, _ = self._day_and_retry(now)
