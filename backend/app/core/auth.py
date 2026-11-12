@@ -1,5 +1,6 @@
 import logging
 import time
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated
 
@@ -28,12 +29,31 @@ def firebase_app() -> firebase_admin.App:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class AuthenticatedUser:
+    uid: str
+    is_guest: bool
+
+
+def _is_guest_claims(claims: dict[str, object]) -> bool:
+    """Guest role from the verified token only; missing or malformed means guest."""
+    firebase_claim = claims.get("firebase")
+    if not isinstance(firebase_claim, dict):
+        return True
+
+    sign_in_provider = firebase_claim.get("sign_in_provider")
+    if not isinstance(sign_in_provider, str):
+        return True
+
+    return sign_in_provider == "anonymous"
+
+
 def verify_firebase_id_token(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,
         Depends(bearer_scheme),
     ],
-) -> str:
+) -> AuthenticatedUser:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -63,7 +83,7 @@ def verify_firebase_id_token(
             detail="Invalid authentication token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return uid
+    return AuthenticatedUser(uid=uid, is_guest=_is_guest_claims(claims))
 
 
 class ChatRateLimiter:
@@ -117,14 +137,16 @@ chat_rate_limiter = ChatRateLimiter(
 
 async def authorize_chat(
     request: Request,
-    user_id: Annotated[str, Depends(verify_firebase_id_token)],
+    user: Annotated[AuthenticatedUser, Depends(verify_firebase_id_token)],
 ) -> str:
     client_ip = request.client.host if request.client else "unknown"
-    retry_after = chat_rate_limiter.check(f"uid:{user_id}", f"ip:{client_ip}")
+    retry_after = chat_rate_limiter.check(
+        f"uid:{user.uid}", f"ip:{client_ip}"
+    )
     if retry_after is not None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many chat requests",
             headers={"Retry-After": str(retry_after)},
         )
-    return user_id
+    return user.uid
