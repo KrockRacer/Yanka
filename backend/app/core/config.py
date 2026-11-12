@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     chat_rate_limit_window_seconds: int = Field(default=60, ge=1)
     cors_allowed_origins: str = "http://localhost:5173"
 
+    # Guest and daily limits storage
+    guest_db_path: str = "data/limits.sqlite3"
+    rate_limit_salt: str = ""
+    daily_reset_tz: str = "Europe/Minsk"
+
     # Gemini API
     gemini_api_key: str = ""
 

@@ -27,9 +27,12 @@ Thumbs.db
 # Logs and local data
 *.log
 logs/
+data/
 *.db
 *.sqlite
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 backups/
 
 # Source assets
