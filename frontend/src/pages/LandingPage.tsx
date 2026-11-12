@@ -24,7 +24,7 @@ export default function LandingPage() {
             <Link className="button-secondary" to="/about">{text.landingAbout}</Link>
           </div>
 
-          {!user && (
+          {(!user || user.isAnonymous) && (
             <p className="landing-note">
               {text.authRegisterSubtitle}{' '}
               <Link to="/register">{text.navRegister}</Link>

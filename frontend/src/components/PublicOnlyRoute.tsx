@@ -9,7 +9,7 @@ export default function PublicOnlyRoute({ children }: { children: ReactNode }) {
   const state = location.state as { from?: string } | null
 
   if (loading) return <FullPageLoader />
-  if (user) return <Navigate to={state?.from ?? '/chat'} replace />
+  if (user && !user.isAnonymous) return <Navigate to={state?.from ?? '/chat'} replace />
 
   return children
 }

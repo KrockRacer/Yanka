@@ -14,6 +14,7 @@ export default function PublicLayout() {
   const text = getPageText(settings.language)
   const uiText = getUiText(settings.language)
   const initial = (displayName || user?.email || 'Я').slice(0, 1).toUpperCase()
+  const signedInUser = user && !user.isAnonymous ? user : null
   const { pathname } = useLocation()
   const menuRef = useRef<HTMLDivElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
@@ -73,7 +74,7 @@ export default function PublicLayout() {
 
         <div className="public-actions">
           <LanguageSwitch />
-          {user ? (
+          {signedInUser ? (
             <Link className="public-avatar" to="/settings/profile" title={text.navProfile}>
               {initial}
             </Link>
@@ -105,7 +106,7 @@ export default function PublicLayout() {
               <NavLink to="/about" onClick={() => setMenuOpen(false)}>{text.navAbout}</NavLink>
             </nav>
             <div className="public-mobile-account">
-              {user ? (
+              {signedInUser ? (
                 <>
                   <Link to="/settings/profile" onClick={() => setMenuOpen(false)}>{text.navProfile}</Link>
                   <Link to="/settings" onClick={() => setMenuOpen(false)}>{text.navSettings}</Link>
@@ -135,7 +136,7 @@ export default function PublicLayout() {
           <Link to="/chat">{text.navChat}</Link>
           <Link to="/about">{text.navAbout}</Link>
           <Link to="/settings">{text.navSettings}</Link>
-          {user ? (
+          {signedInUser ? (
             <Link to="/settings/profile">{text.navProfile}</Link>
           ) : (
             <>

@@ -19,6 +19,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInAnonymously,
   signOut,
   updatePassword,
   updateProfile,
@@ -44,6 +45,7 @@ type AuthContextValue = {
   accountDeleted: boolean
   loading: boolean
   configured: boolean
+  getChatIdToken: () => Promise<string>
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string, name: string) => Promise<void>
   signInWithGoogle: () => Promise<void>
@@ -70,7 +72,7 @@ function createAuthError(code: string) {
 }
 
 function syncProfile(user: User) {
-  if (!firestore) return
+  if (!firestore || user.isAnonymous) return
 
   void setDoc(
     doc(firestore, 'users', user.uid),
@@ -130,6 +132,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider()
     provider.setCustomParameters({ prompt: 'select_account' })
     await signInWithPopup(auth, provider)
+  }, [])
+
+  const getChatIdToken = useCallback(async () => {
+    const auth = getAuthInstance()
+    const currentUser = auth.currentUser ?? (await signInAnonymously(auth)).user
+    return currentUser.getIdToken()
   }, [])
 
   const resetPassword = useCallback(async (email: string) => {
@@ -225,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accountDeleted,
       loading,
       configured: isFirebaseConfigured,
+      getChatIdToken,
       signIn,
       signUp,
       signInWithGoogle,
@@ -242,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       emailVerified,
       accountDeleted,
       loading,
+      getChatIdToken,
       signIn,
       signUp,
       signInWithGoogle,

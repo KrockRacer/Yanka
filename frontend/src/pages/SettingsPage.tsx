@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   MessageSquare,
   Palette,
@@ -51,6 +51,7 @@ const LOCALES = {
 type SettingsSection = {
   to: string
   label: string
+  subtitle: string
   icon: LucideIcon
   authOnly?: boolean
 }
@@ -82,24 +83,55 @@ function handleRadioKeyDown<T extends string>(
 export default function SettingsPage() {
   const { user } = useAuth()
   const { settings } = useSettings()
+  const location = useLocation()
   const t = getUiText(settings.language)
   const pageText = getPageText(settings.language)
   const sections: SettingsSection[] = [
-    { to: '/settings/profile', label: pageText.profileTitle, icon: UserRound, authOnly: true },
-    { to: '/settings/appearance', label: t.appearanceSection, icon: Palette },
-    { to: '/settings/chat', label: pageText.settingsChatTitle, icon: MessageSquare },
-    { to: '/settings/security', label: pageText.profileSecurity, icon: ShieldCheck, authOnly: true },
+    {
+      to: '/settings/profile',
+      label: pageText.profileTitle,
+      subtitle: pageText.profileSubtitle,
+      icon: UserRound,
+      authOnly: true,
+    },
+    {
+      to: '/settings/appearance',
+      label: t.appearanceSection,
+      subtitle: t.themeDescription,
+      icon: Palette,
+    },
+    {
+      to: '/settings/chat',
+      label: pageText.settingsChatTitle,
+      subtitle: pageText.settingsChatSubtitle,
+      icon: MessageSquare,
+    },
+    {
+      to: '/settings/security',
+      label: pageText.profileSecurity,
+      subtitle: pageText.profileSecurityDescription,
+      icon: ShieldCheck,
+      authOnly: true,
+    },
   ]
-  const visibleSections = sections.filter((section) => !section.authOnly || user)
+  const visibleSections = sections.filter(
+    (section) => !section.authOnly || (user && !user.isAnonymous),
+  )
+  const activeSection = visibleSections.find((section) => location.pathname === section.to)
+    ?? visibleSections[0]
 
   return (
     <section className="settings-page" aria-labelledby="settings-title">
-      <header className="settings-heading">
-        <h1 id="settings-title">{t.settings}</h1>
-        <p>{pageText.settingsSubtitle}</p>
-      </header>
-
       <div className="settings-layout">
+        <header className="settings-heading">
+          <h1 id="settings-title">{t.settings}</h1>
+        </header>
+
+        <header className="settings-section-head settings-current-section-head">
+          <h2 id="settings-section-title">{activeSection.label}</h2>
+          <p>{activeSection.subtitle}</p>
+        </header>
+
         <nav className="settings-sections" aria-label={pageText.settingsSectionsLabel}>
           {visibleSections.map(({ to, label, icon: Icon }) => (
             <NavLink
@@ -128,7 +160,10 @@ export function SettingsRedirect() {
 
   if (loading) return <FullPageLoader />
 
-  return <Navigate to={user ? '/settings/profile' : '/settings/appearance'} replace />
+  return <Navigate
+    to={user && !user.isAnonymous ? '/settings/profile' : '/settings/appearance'}
+    replace
+  />
 }
 
 export function SettingsProfile() {
@@ -166,7 +201,7 @@ export function SettingsProfile() {
     return () => window.removeEventListener('focus', handleFocus)
   }, [emailVerified, refreshUser, user])
 
-  if (!user) return null
+  if (!user || user.isAnonymous) return null
 
   const avatarUrl =
     user.photoURL ??
@@ -215,12 +250,7 @@ export function SettingsProfile() {
   }
 
   return (
-    <section className="settings-section" aria-labelledby="settings-profile-title">
-      <header className="settings-section-head">
-        <h2 id="settings-profile-title">{text.profileTitle}</h2>
-        <p>{text.profileSubtitle}</p>
-      </header>
-
+    <section className="settings-section" aria-labelledby="settings-section-title">
       <div className="profile-hero">
         <ProfileAvatar
           className="profile-avatar-large"
@@ -335,12 +365,7 @@ export function SettingsAppearance() {
   }
 
   return (
-    <section className="settings-section" aria-labelledby="settings-appearance-title">
-      <header className="settings-section-head">
-        <h2 id="settings-appearance-title">{t.appearanceSection}</h2>
-        <p>{t.themeDescription}</p>
-      </header>
-
+    <section className="settings-section" aria-labelledby="settings-section-title">
       <div className="pref-stack">
         <section className="pref-card" aria-labelledby="pref-theme-title">
           <div className="pref-card-head">
@@ -465,7 +490,6 @@ export function SettingsAppearance() {
 export function SettingsChat() {
   const { settings, updateSettings } = useSettings()
   const t = getUiText(settings.language)
-  const pageText = getPageText(settings.language)
   const [resetOpen, setResetOpen] = useState(false)
   const resetDialogRef = useRef<HTMLDialogElement>(null)
 
@@ -480,12 +504,7 @@ export function SettingsChat() {
 
   return (
     <>
-      <section className="settings-section" aria-labelledby="settings-chat-title">
-        <header className="settings-section-head">
-          <h2 id="settings-chat-title">{pageText.settingsChatTitle}</h2>
-          <p>{pageText.settingsChatSubtitle}</p>
-        </header>
-
+      <section className="settings-section" aria-labelledby="settings-section-title">
         <div className="pref-stack">
           <section className="pref-card" aria-labelledby="pref-chat-title">
             <div className="pref-card-head">
@@ -762,12 +781,7 @@ export function SettingsSecurity() {
 
   return (
     <>
-      <section className="settings-section" aria-labelledby="settings-security-title">
-        <header className="settings-section-head">
-          <h2 id="settings-security-title">{text.profileSecurity}</h2>
-          <p>{text.profileSecurityDescription}</p>
-        </header>
-
+      <section className="settings-section" aria-labelledby="settings-section-title">
         <section className="account-card profile-section" aria-labelledby="profile-security-card-title">
           <div className="profile-section-head">
             <h3 id="profile-security-card-title">{text.profileEmailStatus}</h3>

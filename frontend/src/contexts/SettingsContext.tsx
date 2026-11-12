@@ -63,7 +63,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!user || !firestore) return undefined
+    if (!user || user.isAnonymous || !firestore) return undefined
 
     let cancelled = false
     const reference = settingsDoc(user.uid)
@@ -95,7 +95,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const next = { ...current, ...patch }
       saveSettingsLocal(next)
 
-      if (user) {
+      if (user && !user.isAnonymous) {
         const reference = settingsDoc(user.uid)
         if (reference) {
           if (writeTimer.current !== null) window.clearTimeout(writeTimer.current)

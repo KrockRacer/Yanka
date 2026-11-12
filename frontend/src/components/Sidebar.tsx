@@ -39,6 +39,7 @@ export default function Sidebar({
   const text = getUiText(settings.language)
   const pageText = getPageText(settings.language)
   const initial = (displayName || user?.email || 'Я').slice(0, 1).toUpperCase()
+  const signedInUser = user && !user.isAnonymous ? user : null
 
   function go(path: string) {
     onNavigate()
@@ -150,13 +151,13 @@ export default function Sidebar({
         </Link>
       </nav>
 
-      {user ? (
+      {signedInUser ? (
         <div className="sidebar-account">
           <Link className="sidebar-account-main" to="/settings/profile" onClick={onNavigate}>
             <span className="sidebar-avatar" aria-hidden="true">{initial}</span>
             <span className="sidebar-account-copy">
               <strong>{displayName || pageText.navProfile}</strong>
-              <small>{user.email}</small>
+              <small>{signedInUser.email}</small>
             </span>
           </Link>
           <button className="sidebar-logout" onClick={() => void logout()} title={pageText.navLogout}>

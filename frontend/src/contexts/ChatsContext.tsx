@@ -67,9 +67,10 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   const [migrationDismissedUid, setMigrationDismissedUid] = useState<string | null>(null)
   const requestRef = useRef(0)
   const conversationsRef = useRef(conversations)
-  const migrationAvailable = Boolean(user) &&
-    migrationDismissedUid !== user?.uid &&
-    !hasMigrationFlag(user!.uid) &&
+  const signedInUser = user && !user.isAnonymous ? user : null
+  const migrationAvailable = Boolean(signedInUser) &&
+    migrationDismissedUid !== signedInUser?.uid &&
+    !hasMigrationFlag(signedInUser!.uid) &&
     hasLocalConversations()
 
   useEffect(() => {
@@ -145,7 +146,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   }, [store])
 
   const migrateLocalConversations = useCallback(async () => {
-    if (!user || migrationRunning) return
+    if (!user || user.isAnonymous || migrationRunning) return
 
     setMigrationRunning(true)
 
@@ -166,7 +167,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   }, [migrationRunning, refresh, store, user])
 
   const dismissMigration = useCallback(() => {
-    if (!user) return
+    if (!user || user.isAnonymous) return
     setMigrationFlag(user.uid)
     setMigrationDismissedUid(user.uid)
   }, [user])

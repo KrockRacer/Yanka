@@ -7,7 +7,7 @@ export default function ProtectedRoute() {
   const location = useLocation()
 
   if (loading) return <FullPageLoader />
-  if (!user) {
+  if (!user || user.isAnonymous) {
     if (accountDeleted) return <Navigate to="/" replace />
 
     return (

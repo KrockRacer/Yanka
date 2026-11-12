@@ -8,7 +8,9 @@ export function useConversationStore(): ConversationStore {
   const { user } = useAuth()
 
   return useMemo(
-    () => (user ? createFirestoreConversationStore(user.uid) : localConversationStore),
+    () => (user && !user.isAnonymous
+      ? createFirestoreConversationStore(user.uid)
+      : localConversationStore),
     [user],
   )
 }

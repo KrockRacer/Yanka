@@ -76,7 +76,6 @@ export type PageText = {
   authPasswordMismatch: string
   authLoading: string
 
-  settingsSubtitle: string
   settingsSectionsLabel: string
   settingsChatTitle: string
   settingsChatSubtitle: string
@@ -128,7 +127,6 @@ export type PageText = {
   profileDeleteDescription: string
 
   historyTitle: string
-  historySubtitle: string
   historyEmpty: string
   historyOpen: string
   historyDelete: string
@@ -200,7 +198,7 @@ export const pageTranslations: Record<Language, PageText> = {
     landingFeature2Text: 'Дапамагае з навучаннем, праграмаваннем, рэдагаваннем і новымі ідэямі.',
     landingFeature3Title: 'Гісторыя дыялогаў',
     landingFeature3Text: 'Захоўвай размовы ў асабістым акаўнце і вяртайся да іх у любы момант.',
-    landingPreviewTitle: 'Янка анлайн',
+    landingPreviewTitle: 'Янка AI',
     landingPreviewQuestion: 'Як працуе штучны інтэлект?',
     landingPreviewAnswer: 'Уяві, што камп’ютар вучыцца на прыкладах, як чалавек на вопыце. Ён знаходзіць заканамернасці ў даных і выкарыстоўвае іх, каб адказваць на новыя пытанні.',
     landingStatsChats: 'Тэмы для любых задач',
@@ -276,7 +274,6 @@ export const pageTranslations: Record<Language, PageText> = {
     authPasswordMismatch: 'Паролі не супадаюць.',
     authLoading: 'Загружаем акаўнт…',
 
-    settingsSubtitle: 'Профіль, аформленне, чат і бяспека — у адным месцы.',
     settingsSectionsLabel: 'Раздзелы налад',
     settingsChatTitle: 'Чат і мова',
     settingsChatSubtitle: 'Мова інтэрфейсу, памер тэксту і анімацыі.',
@@ -328,7 +325,6 @@ export const pageTranslations: Record<Language, PageText> = {
     profileDeleteDescription: 'Акаўнт і звязаныя з ім дадзеныя ў Firebase будуць выдалены без магчымасці аднаўлення.',
 
     historyTitle: 'Гісторыя дыялогаў',
-    historySubtitle: 'Усе размовы, захаваныя ў тваім акаўнце.',
     historyEmpty: 'Тут пакуль няма дыялогаў.',
     historyOpen: 'Адкрыць',
     historyDelete: 'Выдаліць',
@@ -398,7 +394,7 @@ export const pageTranslations: Record<Language, PageText> = {
     landingFeature2Text: 'Помогает с учёбой, программированием, редактированием и новыми идеями.',
     landingFeature3Title: 'История диалогов',
     landingFeature3Text: 'Сохраняй разговоры в личном аккаунте и возвращайся к ним в любой момент.',
-    landingPreviewTitle: 'Янка онлайн',
+    landingPreviewTitle: 'Янка AI',
     landingPreviewQuestion: 'Как работает искусственный интеллект?',
     landingPreviewAnswer: 'Представь, что компьютер учится на примерах, как человек на опыте. Он находит закономерности в данных и использует их, чтобы отвечать на новые вопросы.',
     landingStatsChats: 'Темы для любых задач',
@@ -474,7 +470,6 @@ export const pageTranslations: Record<Language, PageText> = {
     authPasswordMismatch: 'Пароли не совпадают.',
     authLoading: 'Загружаем аккаунт…',
 
-    settingsSubtitle: 'Профиль, оформление, чат и безопасность — в одном месте.',
     settingsSectionsLabel: 'Разделы настроек',
     settingsChatTitle: 'Чат и язык',
     settingsChatSubtitle: 'Язык интерфейса, размер текста и анимации.',
@@ -526,7 +521,6 @@ export const pageTranslations: Record<Language, PageText> = {
     profileDeleteDescription: 'Аккаунт и связанные с ним данные в Firebase будут удалены без возможности восстановления.',
 
     historyTitle: 'История диалогов',
-    historySubtitle: 'Все разговоры, сохранённые в твоём аккаунте.',
     historyEmpty: 'Здесь пока нет диалогов.',
     historyOpen: 'Открыть',
     historyDelete: 'Удалить',
@@ -596,7 +590,7 @@ export const pageTranslations: Record<Language, PageText> = {
     landingFeature2Text: 'Helps with learning, programming, editing, and new ideas.',
     landingFeature3Title: 'Conversation history',
     landingFeature3Text: 'Save conversations in your personal account and return to them anytime.',
-    landingPreviewTitle: 'Yanka online',
+    landingPreviewTitle: 'Yanka AI',
     landingPreviewQuestion: 'How does artificial intelligence work?',
     landingPreviewAnswer: 'Imagine a computer learning from examples, like a person learning from experience. It finds patterns in data and uses them to answer new questions.',
     landingStatsChats: 'Topics for any task',
@@ -672,7 +666,6 @@ export const pageTranslations: Record<Language, PageText> = {
     authPasswordMismatch: 'Passwords do not match.',
     authLoading: 'Loading account…',
 
-    settingsSubtitle: 'Profile, appearance, chat, and security in one place.',
     settingsSectionsLabel: 'Settings sections',
     settingsChatTitle: 'Chat and language',
     settingsChatSubtitle: 'Interface language, text size, and animations.',
@@ -724,7 +717,6 @@ export const pageTranslations: Record<Language, PageText> = {
     profileDeleteDescription: 'The account and its Firebase data will be deleted without the ability to restore them.',
 
     historyTitle: 'Conversation history',
-    historySubtitle: 'All conversations saved in your account.',
     historyEmpty: 'No conversations yet.',
     historyOpen: 'Open',
     historyDelete: 'Delete',

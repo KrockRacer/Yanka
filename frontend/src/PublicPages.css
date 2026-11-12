@@ -16,7 +16,7 @@
   min-height: calc(78px + var(--safe-top));
   padding: calc(12px + var(--safe-top)) max(clamp(18px, 4vw, 64px), var(--safe-right)) 12px max(clamp(18px, 4vw, 64px), var(--safe-left));
   border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--page);
 }
 
 .public-brand {
@@ -51,10 +51,16 @@
   transition: color 160ms ease, background 160ms ease;
 }
 
-.public-nav a:hover,
-.public-nav a.active {
+.public-nav a:hover {
   color: var(--ink);
   background: var(--hover);
+}
+
+.public-nav a.active {
+  color: var(--ink);
+  font-weight: 650;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-line) 38%, var(--line));
 }
 
 .public-actions {
@@ -184,9 +190,13 @@
   text-decoration: none;
 }
 
-.public-mobile-menu a:hover,
-.public-mobile-menu a.active {
+.public-mobile-menu a:hover {
   background: var(--hover);
+}
+
+.public-mobile-menu a.active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-line) 38%, var(--line));
 }
 
 .public-mobile-language {
@@ -1344,7 +1354,7 @@
   min-height: 0;
   margin: 0 auto;
   padding:
-    calc(clamp(24px, 4vw, 48px) + var(--safe-top))
+    calc(clamp(20px, 3vw, 36px) + var(--safe-top))
     max(clamp(16px, 3vw, 28px), var(--safe-right))
     calc(36px + var(--safe-bottom))
     max(clamp(16px, 3vw, 28px), var(--safe-left));
@@ -1371,21 +1381,36 @@
 }
 
 .settings-heading {
-  margin-bottom: clamp(18px, 2.5vw, 28px);
+  grid-area: title;
+  margin: 0;
+}
+
+.settings-heading h1 {
+  margin: 0;
 }
 
 .settings-layout {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-areas:
+    "title section"
+    "nav content";
   align-items: start;
-  gap: clamp(20px, 3vw, 36px);
+  column-gap: clamp(20px, 3vw, 36px);
+  row-gap: clamp(18px, 2.5vw, 28px);
   width: 100%;
+}
+
+.settings-current-section-head {
+  grid-area: section;
+  margin: 0;
 }
 
 .settings-sections {
   position: sticky;
   z-index: 4;
   top: calc(var(--safe-top) + 12px);
+  grid-area: nav;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1457,6 +1482,7 @@
 }
 
 .settings-content {
+  grid-area: content;
   width: 100%;
   max-width: 820px;
   min-width: 0;
@@ -1503,6 +1529,11 @@
 @media (max-width: 900px) {
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "nav"
+      "section"
+      "content";
     gap: 16px;
   }
 
@@ -2259,10 +2290,6 @@
 
 :root[data-theme="dark"] .about-figure img {
   filter: brightness(.94);
-}
-
-:root[data-theme="dark"] .public-header {
-  background: color-mix(in srgb, var(--page) 84%, transparent);
 }
 
 :root[data-theme="dark"] .form-message.error,

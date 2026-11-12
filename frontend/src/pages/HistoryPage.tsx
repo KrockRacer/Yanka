@@ -36,7 +36,6 @@ export default function HistoryPage() {
       <div className="history-heading">
         <div className="settings-heading">
           <h1>{text.historyTitle}</h1>
-          <p>{text.historySubtitle}</p>
         </div>
         <Link className="button-primary" to="/chat">{text.historyNewChat}</Link>
       </div>
