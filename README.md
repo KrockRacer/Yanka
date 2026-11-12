@@ -63,6 +63,21 @@ Authentication. Backend проверяет Firebase ID token; для Firebase Ad
   `limit` (для `guest_limit`); для JSON — тем же объектом с HTTP 403/429/503 и
   заголовком `Retry-After`, если он есть.
 
+Для диагностики и ручной очистки есть `scripts/limits_admin.py`. Он читает
+`GUEST_DB_PATH`, `RATE_LIMIT_SALT` и `DAILY_RESET_TZ` из окружения и печатает
+только агрегаты и первые 8 символов HMAC-хешей:
+
+```bash
+python scripts/limits_admin.py status
+python scripts/limits_admin.py guest <full-uid>
+python scripts/limits_admin.py reset-guest <full-uid>
+python scripts/limits_admin.py ip <text-address>
+python scripts/limits_admin.py cleanup
+```
+
+`status`, `guest` и `ip` открывают базу только для чтения; `reset-guest` и
+`cleanup` — единственные команды, которые пишут.
+
 Минутные счётчики живут в памяти каждого процесса, дневные и гостевые — в SQLite.
 Для нескольких машин или защиты от сетевого DDoS нужны общий лимитер и
 ограничения на reverse proxy/уровне хостинга. Если backend стоит за Nginx,
