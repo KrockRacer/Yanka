@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 import app.api.routes.chat as chat_module
 import app.core.auth as auth_module
@@ -204,6 +205,22 @@ def test_slot_is_released_after_storage_error(monkeypatch) -> None:
 
     assert info.value.code == "service_unavailable"
     assert "guest-broken" not in auth_module._active_uids
+
+
+def test_chat_logs_do_not_contain_raw_uid_or_ip(caplog) -> None:
+    caplog.set_level(logging.INFO, logger="app.core.auth")
+    uid = "guest-secret-uid"
+    ip = "198.51.100.77"
+
+    for _ in range(7):
+        run_allow(uid, GUEST, ip=ip)
+
+    with pytest.raises(ChatLimitError):
+        asyncio.run(authorize(uid, GUEST, ip=ip))
+
+    assert uid not in caplog.text
+    assert ip not in caplog.text
+    assert "uid_hash=" in caplog.text
 
 
 def test_kill_switch_variable_pauses_chat(monkeypatch) -> None:

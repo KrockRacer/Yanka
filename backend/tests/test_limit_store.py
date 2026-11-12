@@ -37,6 +37,37 @@ def test_counters_survive_process_restart(tmp_path) -> None:
     assert asyncio.run(second.guest_usage("guest-1")) == 2
 
 
+def test_guest_usage_never_resets(tmp_path) -> None:
+    store = make_store(tmp_path / "limits.sqlite3")
+    now = time.time()
+
+    for _ in range(7):
+        asyncio.run(
+            store.reserve(
+                "guest-forever",
+                "10.0.0.9",
+                is_guest=True,
+                **LIMITS,
+                now=now,
+            )
+        )
+
+    with pytest.raises(LimitExceeded) as info:
+        asyncio.run(
+            store.reserve(
+                "guest-forever",
+                "10.0.0.9",
+                is_guest=True,
+                **LIMITS,
+                now=now + 2 * 24 * 60 * 60,
+            )
+        )
+
+    assert info.value.code == "guest_limit"
+    assert info.value.retry_after is None
+    assert asyncio.run(store.guest_usage("guest-forever")) == 7
+
+
 def test_parallel_reservations_do_not_exceed_limit(tmp_path) -> None:
     store = make_store(tmp_path / "limits.sqlite3")
     limits = {**LIMITS, "guest_limit": 5, "guest_ip_daily_limit": 100}
