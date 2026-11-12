@@ -35,6 +35,8 @@ export type ChatErrorState = {
   status?: number
   code?: string
   detail?: string
+  limit?: number
+  retryAfter?: number
   phase?: 'firstEvent' | 'overall'
   auth?: 'network' | 'rateLimit' | 'other'
 }

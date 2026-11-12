@@ -10,7 +10,13 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { generateId } from '../lib/ids'
-import { getServerErrorCode, getServerErrorDetail, parseSSEBlock } from '../lib/sse'
+import {
+  getServerErrorInfo,
+  getServerLimit,
+  getServerRemaining,
+  parseSSEBlock,
+  parseServerErrorResponse,
+} from '../lib/sse'
 import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
 
 const API_URL = '/api/v1/chat/stream'
@@ -20,7 +26,9 @@ const SCROLL_STICK_THRESHOLD = 80
 
 type ChatRequestSnapshot = {
   text: string
+  rawText: string
   previousMessages: Message[]
+  previousChat: Conversation
   baseChat: Conversation
 }
 
@@ -80,6 +88,14 @@ function getCodeErrorMessage(
     case 'llm_unavailable': return t.errorLlmUnavailable
     case 'provider_auth_error': return t.errorProviderAuthError
     case 'llm_timeout': return t.errorLlmTimeout
+    case 'rate_limited': return t.errorRateLimited
+    case 'daily_limit_reached': return t.errorDailyLimitReached
+    case 'guest_ip_limit': return t.errorGuestIpLimit
+    case 'daily_capacity_reached': return t.errorDailyCapacity
+    case 'service_paused': return t.errorServicePaused
+    case 'concurrent_request': return t.errorConcurrentRequest
+    case 'service_unavailable': return t.errorServiceUnavailable
+    case 'guest_limit': return t.guestLimitTitle
     default: return undefined
   }
 }
@@ -87,7 +103,7 @@ function getCodeErrorMessage(
 export default function ChatPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { getChatIdToken } = useAuth()
+  const { getChatIdToken, user } = useAuth()
   const { getConversation, saveConversation } = useChats()
   const { settings } = useSettings()
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -104,6 +120,10 @@ export default function ChatPage() {
   const [error, setError] = useState<ChatErrorState | null>(null)
   const [canRetry, setCanRetry] = useState(false)
   const [answerAnnouncement, setAnswerAnnouncement] = useState('')
+  const [remaining, setRemaining] = useState<number | null>(null)
+  const [guestLimit, setGuestLimit] = useState<number | null>(null)
+  const [guestLimitReached, setGuestLimitReached] = useState(false)
+  const [retryLocked, setRetryLocked] = useState(false)
 
   const conversationRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -122,6 +142,11 @@ export default function ChatPage() {
   const justCreatedRef = useRef<string | null>(null)
   const activeChatRef = useRef(activeChat)
   const getConversationRef = useRef(getConversation)
+  const retryTimerRef = useRef<number | undefined>(undefined)
+
+  const isAnonymous = user?.isAnonymous ?? true
+  const guestLimitBlocked = isAnonymous && guestLimitReached
+  const showRemaining = isAnonymous && remaining !== null && remaining <= 3
 
   useEffect(() => {
     activeChatRef.current = activeChat
@@ -130,6 +155,54 @@ export default function ChatPage() {
   useEffect(() => {
     getConversationRef.current = getConversation
   }, [getConversation])
+
+  const clearRetryLock = useCallback(() => {
+    if (retryTimerRef.current !== undefined) {
+      window.clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = undefined
+    }
+    setRetryLocked(false)
+  }, [])
+
+  const lockRetry = useCallback((seconds: number) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return
+
+    if (retryTimerRef.current !== undefined) {
+      window.clearTimeout(retryTimerRef.current)
+    }
+
+    setRetryLocked(true)
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = undefined
+      setRetryLocked(false)
+    }, seconds * 1000)
+  }, [])
+
+  function applyUsage(data: unknown, final: boolean) {
+    const nextLimit = getServerLimit(data)
+    const nextRemaining = getServerRemaining(data)
+
+    if (nextLimit !== undefined) setGuestLimit(nextLimit)
+
+    if (nextRemaining !== undefined) {
+      setRemaining(nextRemaining)
+      if (final && nextRemaining === 0) setGuestLimitReached(true)
+    }
+  }
+
+  useEffect(() => () => {
+    if (retryTimerRef.current !== undefined) {
+      window.clearTimeout(retryTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!user?.isAnonymous) {
+      setGuestLimitReached(false)
+      setGuestLimit(null)
+      setRemaining(null)
+    }
+  }, [user])
 
   const cancelScheduledScroll = useCallback(() => {
     if (scrollFrameRef.current !== null) {
@@ -199,7 +272,8 @@ export default function ChatPage() {
     return requestIdRef.current === requestId && activeChatIdRef.current === chatId
   }
 
-  const errorMessage = error && (error.kind === 'server'
+  const isGuestLimitError = error?.kind === 'server' && error.code === 'guest_limit'
+  const errorMessage = error && !isGuestLimitError && (error.kind === 'server'
     ? getCodeErrorMessage(error.code, t) ?? error.detail ?? t.serverFallback
     : error.kind === 'api'
       ? getApiErrorMessage(error.status, t)
@@ -234,6 +308,7 @@ export default function ChatPage() {
     setInput('')
     lastRequestRef.current = null
     setCanRetry(false)
+    clearRetryLock()
     stickRef.current = true
     setShowJump(false)
 
@@ -276,7 +351,7 @@ export default function ChatPage() {
     return () => {
       cancelled = true
     }
-  }, [id, cancelScheduledScroll])
+  }, [id, cancelScheduledScroll, clearRetryLock])
 
   useEffect(() => () => {
     requestIdRef.current += 1
@@ -355,6 +430,7 @@ export default function ChatPage() {
     })
     setError(null)
     setLoading(true)
+    clearRetryLock()
 
     try {
       await saveConversation(baseChat)
@@ -434,16 +510,31 @@ export default function ChatPage() {
           }
           break
 
+        case 'status':
+          applyUsage(data, false)
+          break
+
         case 'done':
+          applyUsage(data, true)
           receivedDoneEvent = true
           break
 
         case 'error': {
-          const code = getServerErrorCode(data)
-          const detail = getServerErrorDetail(data)
+          const info = getServerErrorInfo(data)
 
-          if (code || detail) {
-            throw { kind: 'server', code, detail } satisfies ChatErrorState
+          if (info.code === 'guest_limit') {
+            setGuestLimitReached(true)
+            setRemaining(0)
+            setCanRetry(false)
+            setInput(snapshot.rawText)
+
+            if (info.limit !== undefined) setGuestLimit(info.limit)
+          }
+
+          if (info.retryAfter !== undefined) lockRetry(info.retryAfter)
+
+          if (info.code || info.detail) {
+            throw { kind: 'server', ...info } satisfies ChatErrorState
           }
 
           throw { kind: 'serverFallback' } satisfies ChatErrorState
@@ -477,7 +568,25 @@ export default function ChatPage() {
       })
 
       if (!response.ok) {
-        console.error('Chat API request failed', { status: response.status })
+        const rawBody = await response.text().catch(() => '')
+        const info = parseServerErrorResponse(rawBody)
+        console.error('Chat API request failed', { status: response.status, code: info.code })
+
+        if (info.code === 'guest_limit') {
+          setGuestLimitReached(true)
+          setRemaining(0)
+          setCanRetry(false)
+          setInput(snapshot.rawText)
+
+          if (info.limit !== undefined) setGuestLimit(info.limit)
+        }
+
+        if (info.retryAfter !== undefined) lockRetry(info.retryAfter)
+
+        if (info.code) {
+          throw { kind: 'server', ...info } satisfies ChatErrorState
+        }
+
         throw {
           kind: 'api',
           status: response.status,
@@ -590,13 +699,18 @@ export default function ChatPage() {
 
       setError(chatError)
 
+      const guestDenied = chatError.kind === 'server' && chatError.code === 'guest_limit'
+      if (guestDenied) setCanRetry(false)
+
       const fallbackChat: Conversation = answer.trim()
         ? {
             ...baseChat,
             messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer }],
             updatedAt: Date.now(),
           }
-        : baseChat
+        : guestDenied
+          ? snapshot.previousChat
+          : baseChat
 
       setActiveChat(fallbackChat)
 
@@ -626,7 +740,7 @@ export default function ChatPage() {
     const text = input.trim()
     const chat = activeChatRef.current
 
-    if (!text || loading || !chat || notFound) return
+    if (!text || loading || !chat || notFound || guestLimitBlocked) return
     stickRef.current = true
 
     const previousMessages = chat.messages.slice(-20)
@@ -649,7 +763,13 @@ export default function ChatPage() {
     markNewMessage(userMessage.id)
     smoothScrollRef.current = true
 
-    const snapshot: ChatRequestSnapshot = { text, previousMessages, baseChat }
+    const snapshot: ChatRequestSnapshot = {
+      text,
+      rawText: input,
+      previousMessages,
+      previousChat: chat,
+      baseChat,
+    }
     lastRequestRef.current = snapshot
     setCanRetry(true)
     setInput('')
@@ -668,7 +788,7 @@ export default function ChatPage() {
 
   async function retryLastRequest() {
     const snapshot = lastRequestRef.current
-    if (!snapshot || loading) return
+    if (!snapshot || loading || retryLocked || guestLimitBlocked) return
     stickRef.current = true
     smoothScrollRef.current = true
     await requestAnswer(snapshot, false)
@@ -803,7 +923,7 @@ export default function ChatPage() {
                   type="button"
                   className="error-retry"
                   onClick={() => void retryLastRequest()}
-                  disabled={loading}
+                  disabled={loading || retryLocked}
                 >
                   {t.retry}
                 </button>
@@ -813,7 +933,29 @@ export default function ChatPage() {
           </div>
         )}
 
-        <form className="composer" onSubmit={sendMessage} aria-busy={loading}>
+        {guestLimitBlocked && (
+          <section className="guest-limit-card" aria-live="polite">
+            <div className="guest-limit-copy">
+              <h2>{t.guestLimitTitle}</h2>
+              <p>
+                {t.guestLimitText.replace(
+                  '{limit}',
+                  guestLimit === null ? '—' : String(guestLimit),
+                )}
+              </p>
+            </div>
+            <div className="guest-limit-actions">
+              <Link className="button-primary" to="/register">{t.guestCreateAccount}</Link>
+              <Link className="button-secondary" to="/login">{t.guestSignIn}</Link>
+            </div>
+          </section>
+        )}
+
+        <form
+          className={`composer${guestLimitBlocked ? ' is-locked' : ''}`}
+          onSubmit={sendMessage}
+          aria-busy={loading}
+        >
           <textarea
             ref={textareaRef}
             id="chat-message"
@@ -832,14 +974,20 @@ export default function ChatPage() {
               }
 
               event.preventDefault()
-              if (loading) return
+              if (loading || guestLimitBlocked) return
               event.currentTarget.form?.requestSubmit()
             }}
             placeholder={t.placeholder}
             rows={1}
             maxLength={4000}
-            readOnly={loading}
+            readOnly={loading || guestLimitBlocked}
           />
+
+          {showRemaining && (
+            <p className="composer-remaining" aria-live="polite">
+              {t.guestRemaining.replace('{count}', String(remaining))}
+            </p>
+          )}
 
           <div className="composer-footer">
             {isFinePointer && <span className="composer-hint">{t.shiftEnter}</span>}
@@ -857,7 +1005,7 @@ export default function ChatPage() {
               <button
                 className="send-button"
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!input.trim() || guestLimitBlocked}
                 aria-label={t.send}
               >
                 <ArrowUp size={20} strokeWidth={2} aria-hidden="true" />

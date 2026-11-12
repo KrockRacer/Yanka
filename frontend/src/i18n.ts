@@ -26,6 +26,11 @@ type UiText = {
   stop: string; answerStopped: string; thinking: string
   errorModelUnavailable: string; errorQuotaExceeded: string; errorLlmUnavailable: string
   errorProviderAuthError: string; errorLlmTimeout: string
+  errorRateLimited: string; errorDailyLimitReached: string; errorGuestIpLimit: string
+  errorDailyCapacity: string; errorServicePaused: string; errorConcurrentRequest: string
+  errorServiceUnavailable: string
+  guestRemaining: string; guestLimitTitle: string; guestLimitText: string
+  guestCreateAccount: string; guestSignIn: string
   authNetwork: string; authRateLimit: string; authFailed: string
 }
 
@@ -39,6 +44,18 @@ export const translations: Record<Language, UiText> = {
     errorLlmUnavailable: 'Не ўдалося атрымаць адказ. Паспрабуй яшчэ раз.',
     errorProviderAuthError: 'Сэрвіс часова недаступны. Паспрабуй пазней.',
     errorLlmTimeout: 'Адказ фармуецца даўжэй звычайнага. Паспрабуй яшчэ раз.',
+    errorRateLimited: 'Занадта шмат запытаў. Паспрабуй праз хвіліну.',
+    errorDailyLimitReached: 'Дзённы ліміт паведамленняў вычарпаны. Вяртайся заўтра.',
+    errorGuestIpLimit: 'Ліміт для гасцей з гэтай сеткі на сёння вычарпаны. Увайдзі ў акаўнт або паспрабуй заўтра.',
+    errorDailyCapacity: 'Сёння Янка ўжо адказала на шмат запытаў. Паспрабуй пазней.',
+    errorServicePaused: 'Янка часова на паўзе. Паспрабуй пазней.',
+    errorConcurrentRequest: 'Дачакайся адказу на папярэдняе паведамленне.',
+    errorServiceUnavailable: 'Сэрвіс часова недаступны. Паспрабуй пазней.',
+    guestRemaining: 'Засталося паведамленняў: {count}',
+    guestLimitTitle: 'Зарэгіструйся, каб працягнуць',
+    guestLimitText: 'Ты выкарыстаў {limit} гасцявых паведамленняў. Гісторыя захаваецца.',
+    guestCreateAccount: 'Стварыць акаўнт',
+    guestSignIn: 'Увайсці',
     authNetwork: 'Няма злучэння з сеткай',
     authRateLimit: 'Занадта шмат спробаў, паспрабуй пазней',
     authFailed: 'Не ўдалося ўвайсці. Увайдзі ў акаўнт або паспрабуй пазней.',
@@ -58,6 +75,18 @@ export const translations: Record<Language, UiText> = {
     errorLlmUnavailable: 'Не удалось получить ответ. Попробуй ещё раз.',
     errorProviderAuthError: 'Сервис временно недоступен. Попробуй позже.',
     errorLlmTimeout: 'Ответ формируется дольше обычного. Попробуй ещё раз.',
+    errorRateLimited: 'Слишком много запросов. Попробуй через минуту.',
+    errorDailyLimitReached: 'Дневной лимит сообщений исчерпан. Возвращайся завтра.',
+    errorGuestIpLimit: 'Лимит для гостей из этой сети на сегодня исчерпан. Войди в аккаунт или попробуй завтра.',
+    errorDailyCapacity: 'Сегодня Янка уже ответила на много запросов. Попробуй позже.',
+    errorServicePaused: 'Янка временно на паузе. Попробуй позже.',
+    errorConcurrentRequest: 'Дождись ответа на предыдущее сообщение.',
+    errorServiceUnavailable: 'Сервис временно недоступен. Попробуй позже.',
+    guestRemaining: 'Осталось сообщений: {count}',
+    guestLimitTitle: 'Зарегистрируйся, чтобы продолжить',
+    guestLimitText: 'Ты использовал {limit} гостевых сообщений. История сохранится.',
+    guestCreateAccount: 'Создать аккаунт',
+    guestSignIn: 'Войти',
     authNetwork: 'Нет соединения с сетью',
     authRateLimit: 'Слишком много попыток, попробуй позже',
     authFailed: 'Не удалось войти. Войди в аккаунт или попробуй позже.',
@@ -77,6 +106,18 @@ export const translations: Record<Language, UiText> = {
     errorLlmUnavailable: 'Could not get a response. Try again.',
     errorProviderAuthError: 'The service is temporarily unavailable. Try again later.',
     errorLlmTimeout: 'The response is taking longer than usual. Try again.',
+    errorRateLimited: 'Too many requests. Try again in a minute.',
+    errorDailyLimitReached: 'Your daily message limit is reached. Come back tomorrow.',
+    errorGuestIpLimit: 'The guest limit for this network is reached for today. Sign in or try again tomorrow.',
+    errorDailyCapacity: 'Yanka has reached today’s request capacity. Try again later.',
+    errorServicePaused: 'Yanka is temporarily paused. Try again later.',
+    errorConcurrentRequest: 'Wait for the previous message to finish.',
+    errorServiceUnavailable: 'The service is temporarily unavailable. Try again later.',
+    guestRemaining: 'Messages left: {count}',
+    guestLimitTitle: 'Sign up to keep chatting',
+    guestLimitText: 'You have used all {limit} guest messages. Your chat history will be saved.',
+    guestCreateAccount: 'Create account',
+    guestSignIn: 'Sign in',
     authNetwork: 'No network connection',
     authRateLimit: 'Too many attempts, try again later',
     authFailed: 'Could not sign in. Sign in to your account or try again later.',

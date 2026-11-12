@@ -41,14 +41,70 @@ export function getServerErrorCode(data: unknown): string | undefined {
   return nonEmptyString((data as Record<string, unknown>).code)
 }
 
-export function parseServerErrorBody(raw: string): string | undefined {
-  const body = raw.trim()
-  if (!body) return undefined
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined
+}
+
+export function getServerRemaining(data: unknown): number | undefined {
+  if (!data || typeof data !== 'object') return undefined
+
+  return nonNegativeNumber((data as Record<string, unknown>).remaining)
+}
+
+export function getServerLimit(data: unknown): number | undefined {
+  if (!data || typeof data !== 'object') return undefined
+
+  return nonNegativeNumber((data as Record<string, unknown>).limit)
+}
+
+export function getServerRetryAfter(data: unknown): number | undefined {
+  if (!data || typeof data !== 'object') return undefined
+
+  const record = data as Record<string, unknown>
+  return nonNegativeNumber(record.retry_after) ?? nonNegativeNumber(record.retryAfter)
+}
+
+export type ServerErrorInfo = {
+  code?: string
+  detail?: string
+  limit?: number
+  retryAfter?: number
+}
+
+export function getServerErrorInfo(data: unknown): ServerErrorInfo {
+  const retryAfter = getServerRetryAfter(data)
+
+  return {
+    code: getServerErrorCode(data),
+    detail: getServerErrorDetail(data),
+    limit: getServerLimit(data),
+    ...(retryAfter !== undefined ? { retryAfter } : {}),
+  }
+}
+
+export function parseServerErrorResponse(raw: string): ServerErrorInfo {
+  const body = raw.replace(/\r\n/g, '\n').trim()
+  if (!body) return {}
+
+  if (body.startsWith('event:') || body.startsWith('data:') || body.includes('\ndata:')) {
+    for (const block of body.split(/\n\n+/)) {
+      const parsedEvent = parseSSEBlock(block)
+      if (parsedEvent) return getServerErrorInfo(parsedEvent.data)
+    }
+  }
 
   try {
     const parsed: unknown = JSON.parse(body)
-    return typeof parsed === 'string' ? nonEmptyString(parsed) : getServerErrorDetail(parsed)
+    return typeof parsed === 'string'
+      ? { detail: nonEmptyString(parsed) }
+      : getServerErrorInfo(parsed)
   } catch {
-    return nonEmptyString(body)
+    return { detail: nonEmptyString(body) }
   }
+}
+
+export function parseServerErrorBody(raw: string): string | undefined {
+  return parseServerErrorResponse(raw).detail
 }
