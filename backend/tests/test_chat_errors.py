@@ -215,17 +215,36 @@ def test_quota_exceeded_on_both_models() -> None:
     assert fallback.calls == 1
 
 
-def test_model_not_found_is_not_retried_and_skips_fallback() -> None:
-    primary = FakeProvider("primary", error=LLMError(MODEL_UNAVAILABLE))
-    fallback = FakeProvider("fallback", chunks=("must not appear",))
+def test_model_not_found_falls_back_to_secondary_model() -> None:
+    primary = FakeProvider(
+        "primary",
+        error=LLMError(MODEL_UNAVAILABLE, transient=True),
+    )
+    fallback = FakeProvider("fallback", chunks=("fallback answer",))
+    llm = make_llm(primary, fallback)
+
+    assert collect(llm.stream("ping")) == ["fallback answer"]
+    assert primary.calls == 2
+    assert fallback.calls == 1
+
+
+def test_model_not_found_on_both_models_reports_model_unavailable() -> None:
+    primary = FakeProvider(
+        "primary",
+        error=LLMError(MODEL_UNAVAILABLE, transient=True),
+    )
+    fallback = FakeProvider(
+        "fallback",
+        error=LLMError(MODEL_UNAVAILABLE, transient=True),
+    )
     llm = make_llm(primary, fallback)
 
     with pytest.raises(LLMError) as info:
         collect(llm.stream("ping"))
 
     assert info.value.code == MODEL_UNAVAILABLE
-    assert primary.calls == 1
-    assert fallback.calls == 0
+    assert primary.calls == 2
+    assert fallback.calls == 1
 
 
 def test_first_token_timeout_uses_fallback() -> None:
@@ -360,7 +379,7 @@ def test_provider_maps_http_errors(monkeypatch) -> None:
         assert info.value.code == expected
 
         if expected == MODEL_UNAVAILABLE:
-            assert not info.value.transient
+            assert info.value.transient
             assert not info.value.breaker_failure
 
 

@@ -85,7 +85,11 @@ class GeminiProvider:
     @staticmethod
     def _llm_error(exc: errors.APIError) -> LLMError:
         if exc.code == 404:
-            return LLMError(MODEL_UNAVAILABLE, reason=f"provider 404 {exc.status}")
+            return LLMError(
+                MODEL_UNAVAILABLE,
+                transient=True,
+                reason=f"provider 404 {exc.status}",
+            )
 
         if exc.code == 429:
             return LLMError(
