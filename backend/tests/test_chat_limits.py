@@ -512,3 +512,22 @@ def test_hashed_ip_is_stable_and_not_plain() -> None:
     assert digest == store.hash_ip("203.0.113.9")
     assert "203.0.113.9" not in digest
     assert len(digest) == 64
+
+
+def test_ipv6_is_bucketed_by_64_prefix() -> None:
+    store = get_limit_store()
+    asyncio.run(store.initialize())
+
+    first = store.hash_ip("2001:db8:abcd:12::1")
+    same_network = store.hash_ip("2001:db8:abcd:12:ffff::9")
+    other_network = store.hash_ip("2001:db8:abcd:13::1")
+
+    assert first == same_network
+    assert first != other_network
+
+
+def test_ipv4_mapped_ipv6_is_hashed_as_ipv4() -> None:
+    store = get_limit_store()
+    asyncio.run(store.initialize())
+
+    assert store.hash_ip("::ffff:203.0.113.9") == store.hash_ip("203.0.113.9")

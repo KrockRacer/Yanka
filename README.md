@@ -49,8 +49,9 @@ Authentication. Backend проверяет Firebase ID token; для Firebase Ad
   запасную модель. День считается по `DAILY_RESET_TZ`; на Windows без tzdata
   `Europe/Minsk` откатывается на UTC с предупреждением в логе.
 - Счётчики хранятся в SQLite `GUEST_DB_PATH` (WAL, busy timeout). IP пишется
-  только как HMAC-SHA256 с `RATE_LIMIT_SALT`; соль обязательна, без неё backend
-  не стартует. Не коммитьте БД: `data/` исключён из Git.
+  только как HMAC-SHA256 с `RATE_LIMIT_SALT`; IPv6 группируется по /64, а
+  IPv4-mapped адреса считаются как IPv4. Соль обязательна, без неё backend не
+  стартует. Не коммитьте БД: `data/` исключён из Git.
 - `CHAT_KILL_SWITCH=true` останавливает чат. `KILL_SWITCH_FILE` задаёт файл-флаг,
   который проверяется на каждом запросе; пустое значение отключает флаг.
 - Лимит резервируется до вызова модели и возвращается только при ошибке сервера

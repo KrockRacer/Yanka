@@ -15,7 +15,6 @@ class Settings(BaseSettings):
     app_port: int = 8000
     log_level: str = "INFO"
     firebase_project_id: str = ""
-    chat_rate_limit_requests: int = Field(default=10, ge=1)
     chat_rate_limit_window_seconds: int = Field(default=60, ge=1)
     cors_allowed_origins: str = "http://localhost:5173"
 

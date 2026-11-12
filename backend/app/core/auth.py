@@ -164,11 +164,6 @@ class ChatRateLimiter:
         return None
 
 
-chat_rate_limiter = ChatRateLimiter(
-    settings.chat_rate_limit_requests,
-    settings.chat_rate_limit_window_seconds,
-)
-
 _minute_limiters: dict[int, ChatRateLimiter] = {}
 _active_uids: set[str] = set()
 _limit_store: LimitStore | None = None

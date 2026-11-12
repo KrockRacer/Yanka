@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import ipaddress
 import logging
 import os
 import sqlite3
@@ -78,8 +79,27 @@ class LimitStore:
             )
             return UTC
 
+    @staticmethod
+    def normalize_ip(ip: str) -> str:
+        """Bucket IPv6 clients by /64 and collapse IPv4-mapped addresses."""
+        raw = ip.strip().split("%", 1)[0]
+
+        try:
+            address = ipaddress.ip_address(raw)
+        except ValueError:
+            return raw
+
+        if isinstance(address, ipaddress.IPv6Address):
+            if address.ipv4_mapped is not None:
+                return str(address.ipv4_mapped)
+
+            return str(ipaddress.ip_network(f"{address}/64", strict=False).network_address)
+
+        return str(address)
+
     def hash_ip(self, ip: str) -> str:
-        return hmac.new(self._salt, ip.encode("utf-8"), hashlib.sha256).hexdigest()
+        normalized = self.normalize_ip(ip)
+        return hmac.new(self._salt, normalized.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def _ensure_parent_dir(self) -> None:
         parent = os.path.dirname(os.path.abspath(self.db_path))
