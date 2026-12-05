@@ -1162,6 +1162,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .message-content > * { margin-block: 0; }
 .message-content > * + * { margin-top: var(--message-flow); }
 
+.knowledge-appendix {
+  border-top: 1px solid var(--line);
+  padding-top: .65rem;
+  font-size: .9em;
+}
+
+.knowledge-appendix > * {
+  margin-block: .35rem;
+}
+
 .message-content ul,
 .message-content ol { padding-left: 1.45em; }
 .message-content li { padding-left: .15em; }

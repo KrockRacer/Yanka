@@ -1,4 +1,5 @@
 import type { Message, MessageRole } from './types'
+import { SOURCE_SEPARATOR } from './knowledge.ts'
 
 /** Server limits from backend/app/api/routes/chat.py (ChatRequest). */
 export const MAX_HISTORY_MESSAGES = 20
@@ -33,5 +34,11 @@ export function buildChatHistory(
   return messages
     .filter((message) => message.content.trim())
     .slice(-maxMessages)
-    .map(({ role, content }) => ({ role, content: clampMessageContent(content.trim()) }))
+    .map(({ role, content }) => ({
+      role,
+      content: clampMessageContent(
+        (role === 'assistant' ? content.split(SOURCE_SEPARATOR, 1)[0] : content).trim(),
+      ),
+    }))
+    .filter((message) => message.content)
 }

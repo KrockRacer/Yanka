@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     chat_kill_switch: bool = False
     kill_switch_file: str = ""
 
+    knowledge_enabled: bool = False
+    knowledge_user_agent: str = "YankaAI/0.1 (https://github.com/KrockRacer/Yanka)"
+    knowledge_cache_entries: int = Field(default=128, ge=1, le=512)
+    knowledge_cache_seconds: int = Field(default=900, ge=1, le=3600)
+    knowledge_timeout_seconds: float = Field(default=7, gt=0, le=12)
+
     # Gemini API
     gemini_api_key: str = ""
 

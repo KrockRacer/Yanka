@@ -16,6 +16,7 @@ import ReactMarkdown, {
 import remarkGfm from 'remark-gfm'
 import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
+import { SOURCE_SEPARATOR } from '../lib/knowledge'
 
 const REMARK_PLUGINS = [remarkGfm]
 const DISALLOWED_ELEMENTS = ['img']
@@ -146,7 +147,7 @@ const MARKDOWN_COMPONENTS: Components = {
   pre: MarkdownPre,
 }
 
-function MessageContent({ content }: { content: string }) {
+function MarkdownBody({ content }: { content: string }) {
   return (
     <ReactMarkdown
       remarkPlugins={REMARK_PLUGINS}
@@ -157,6 +158,16 @@ function MessageContent({ content }: { content: string }) {
     >
       {content}
     </ReactMarkdown>
+  )
+}
+
+function MessageContent({ content }: { content: string }) {
+  const [answer, appendix] = content.split(SOURCE_SEPARATOR, 2)
+  return (
+    <>
+      <MarkdownBody content={answer} />
+      {appendix && <aside className="knowledge-appendix"><MarkdownBody content={appendix} /></aside>}
+    </>
   )
 }
 
