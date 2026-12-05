@@ -27,6 +27,7 @@ TOPICS = {
     "скори": "Францыск Скарына",
     "купал": "Янка Купала",
     "еўфрасін": "Еўфрасіння Полацкая",
+    "евфросин": "Еўфрасіння Полацкая",
     "падзел": "Падзелы Рэчы Паспалітай",
     "багданов": "Максім Багдановіч",
     "караткев": "Уладзімір Караткевіч",
@@ -41,6 +42,14 @@ PERSONAL = re.compile(
     r"адрас\w*|адрес\w*|secret\w*|password\w*|my|our)\b",
     re.IGNORECASE,
 )
+PERSONAL_DETAIL = re.compile(
+    r"\b(?:завуць|зовут|прозвішча|фамили\w*|па\s+бацьку|отчеств\w*|"
+    r"пашпарт\w*|паспорт\w*|телефон\w*|тэлефон\w*|"
+    r"сосед\w*|калег\w*|коллег\w*|пражыва\w*|прожива\w*)\b",
+    re.IGNORECASE,
+)
+PERSON_QUESTION = re.compile(r"^(?:хто\b|кто\b|who\b)", re.IGNORECASE)
+PERSON_NAME = re.compile(r"(?:[A-ZА-ЯІЎЁ][^\W\d_]+\s+){1,2}[A-ZА-ЯІЎЁ][^\W\d_]+$")
 WORDS = re.compile(r"[^\W\d_]+", re.UNICODE)
 HEADINGS = re.compile(r"^\s*={2,}\s*(.+?)\s*={2,}\s*$", re.MULTILINE)
 GRADE = re.compile(r"\b(1[01]|[1-9])(?:-?(?:га|го|й|ы))?\s+клас\w*", re.IGNORECASE)
@@ -58,6 +67,7 @@ class SearchPlan:
     topic: Topic = "general"
     school_grade: int | None = None
     language_query: LanguageQuery | None = None
+    clarify_document: bool = False
 
 
 def plan_search(message: str) -> SearchPlan:
@@ -72,7 +82,7 @@ def plan_search(message: str) -> SearchPlan:
     elif grade is not None:
         topic = "education"
     private = SearchPlan((), topic, grade)
-    if len(text) > 160 or PRIVATE_PATTERN.search(text):
+    if len(text) > 160 or PRIVATE_PATTERN.search(text) or PERSONAL_DETAIL.search(text):
         return private
     match = FACT_QUESTION.match(text)
     if not match:
@@ -87,7 +97,11 @@ def plan_search(message: str) -> SearchPlan:
         return private
     query = " ".join(words)
     normalized = query.casefold()
-    canonical = next((title for stem, title in TOPICS.items() if stem in normalized), query)
+    canonical = next((title for stem, title in TOPICS.items() if stem in normalized), None)
+    if PERSON_QUESTION.match(text) or PERSON_NAME.fullmatch(subject):
+        return SearchPlan((canonical,), topic, grade) if canonical else private
+    if canonical is None:
+        canonical = query
     alternate = query if canonical != query else " ".join(words[-3:])
     return SearchPlan(tuple(dict.fromkeys((canonical, alternate))), topic, grade)
 

@@ -8,15 +8,16 @@ import pytest
 from app.api.routes import chat
 from app.core.auth import authorize_chat
 from app.core.config import settings
-from app.knowledge.language import LanguageRulesProvider
+from app.knowledge.language import LanguageRulesProvider, _excerpt
 from app.knowledge.language_import import import_rules
 from app.knowledge.language_output import verified_paragraphs
-from app.knowledge.language_query import normalize, route_language
+from app.knowledge.language_query import LanguageQuery, normalize, route_language
 from app.knowledge.service import plan_for_chat
 from app.main import app
 from fastapi.testclient import TestClient
 
 SNAPSHOT = Path(__file__).resolve().parents[2] / "knowledge" / "language"
+CASES = json.loads(Path(__file__).with_name("language_cases.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +66,7 @@ def test_import_preserves_structure_is_idempotent_and_checks_integrity(index, tm
     ("Калі ставіцца коска перад «і»?", 46),
     ("Когда пишется буква ў в белорусском языке?", 15),
     ("Беларуская арфаграфія: нескладовае й", 16),
-    ("Пакажы § 66", 66),
+    ("Пакажы § 66 закона 420-З", 66),
 ])
 def test_rules_retrieval(index, question, expected):
     query = route_language(question)
@@ -93,10 +94,95 @@ def test_routing_and_missing_data(index, tmp_path, monkeypatch):
     assert asyncio.run(provider.lookup(correction)).status == "no_results"
     missing = LanguageRulesProvider(tmp_path / "missing.sqlite3")
     assert asyncio.run(missing.lookup(route_language("Што такое аканне?"))).status == "unavailable"
-    assert asyncio.run(provider.lookup(route_language("§ 100"))).status == "no_results"
+    assert asyncio.run(provider.lookup(route_language("§ 100 закона 420-З"))).status == "no_results"
     assert normalize("У\u0306, І, Ё, аб’езд") == "ў, і, ё, аб'езд"
     input_with_fts_syntax = route_language('Беларуская арфаграфія \" NEAR(*); DROP TABLE rules;')
     assert asyncio.run(provider.lookup(input_with_fts_syntax)).status in {"found", "no_results"}
+
+
+@pytest.mark.parametrize("case", CASES, ids=[f"case-{i}" for i in range(len(CASES))])
+def test_language_control_set(case, index, monkeypatch):
+    monkeypatch.setattr(settings, "language_rules_enabled", True)
+    monkeypatch.setattr(settings, "knowledge_enabled", True)
+    plan = plan_for_chat(case["q"], case.get("previous", ""))
+    route = (
+        "language" if plan.language_query else
+        "clarify" if plan.clarify_document else
+        "wikipedia" if plan.queries else "direct"
+    )
+    assert route == case["route"]
+    if plan.language_query:
+        result = asyncio.run(LanguageRulesProvider(index).lookup(plan.language_query))
+        if case["rules"]:
+            assert result.status == "found"
+            assert set(case["rules"]) & {source.paragraph for source in result.sources()}
+        else:
+            assert result.status == "no_results"
+
+
+def test_corrupt_database_is_unavailable(tmp_path):
+    bad = tmp_path / "corrupt.sqlite3"
+    bad.write_bytes(b"not a sqlite database")
+    provider = LanguageRulesProvider(bad)
+    assert asyncio.run(provider.lookup(LanguageQuery((15,), ()))).status == "unavailable"
+
+
+def test_rank_uses_body_and_keeps_exception_with_rule(index):
+    query = route_language("Беларуская арфаграфія: чаму траур, а не траўр?")
+    assert query is not None
+    result = asyncio.run(LanguageRulesProvider(index).lookup(query))
+    assert result.passages[0].source.paragraph == 15
+    assert "траур" not in result.passages[0].source.rule_title
+    assert "але: траур" in result.passages[0].text
+    assert "у сярэдзіне слова пасля галосных" in result.passages[0].text
+
+
+def test_bounded_excerpt_contains_complete_adjacent_points(index):
+    with closing(sqlite3.connect(index)) as database:
+        database.row_factory = sqlite3.Row
+        paragraph = 64
+        body = database.execute("SELECT body FROM rules WHERE number=?", (paragraph,)).fetchone()[0]
+        blocks = database.execute(
+            "SELECT point, text FROM blocks WHERE paragraph=? ORDER BY ordinal", (paragraph,),
+        ).fetchall()
+        text = _excerpt(database, paragraph, body, 2400, LanguageQuery((64,), ("цытатах",)))
+    assert 0 < len(text) <= 2400
+    assert text in body
+    lines = text.splitlines()
+    start = next(index for index, row in enumerate(blocks) if row["text"] == lines[0])
+    stop = start + len(lines)
+    assert start == 0 or blocks[start - 1]["point"] != blocks[start]["point"]
+    assert stop == len(blocks) or blocks[stop - 1]["point"] != blocks[stop]["point"]
+
+
+def test_match_does_not_consume_raw_fts_syntax(index):
+    query = LanguageQuery((), ('\" OR body:*', "NEAR(суфікс, 4)", "x; DROP TABLE rules"))
+    result = asyncio.run(LanguageRulesProvider(index).lookup(query))
+    assert result.status == "no_results"
+    with closing(sqlite3.connect(index)) as database:
+        assert database.execute("SELECT COUNT(*) FROM rules").fetchone() == (66,)
+
+
+def test_paragraph_clarification_does_not_use_model_or_assistant_history(monkeypatch):
+    monkeypatch.setattr(settings, "language_rules_enabled", True)
+    monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
+
+    def forbidden(*_args):
+        pytest.fail("A clarification must not generate or retrieve")
+
+    monkeypatch.setattr(chat, "build_llm", forbidden)
+    monkeypatch.setattr(chat, "language_provider", forbidden)
+    request = {
+        "message": "Покажи § 15",
+        "history": [{"role": "assistant", "content": "Закон 420-З"}],
+    }
+    client = TestClient(app)
+    streamed = client.post("/api/v1/chat/stream", json=request)
+    assert streamed.status_code == 200
+    assert "з якога дакумента" in streamed.text
+    assert "event: done" in streamed.text
+    assert "searching_language" not in streamed.text
+    assert client.post("/api/v1/chat", json=request).json() == {"answer": chat.DOCUMENT_CLARIFICATION}
 
 
 def test_language_chat_stream_sends_actual_citations(index, monkeypatch):

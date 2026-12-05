@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 MAX_HISTORY_CHARS = 16_000
+DOCUMENT_CLARIFICATION = "Удакладні, калі ласка, з якога дакумента гэты параграф."
 
 
 class ChatMessage(BaseModel):
@@ -69,6 +70,10 @@ def sse_event(event: str, data: dict[str, object]) -> str:
     payload = json.dumps(data, ensure_ascii=False)
     return f"event: {event}\ndata: {payload}\n\n"
 
+
+def _chat_plan(message: str, history: list[dict[str, str]]) -> SearchPlan:
+    previous = next((item["content"] for item in reversed(history) if item["role"] == "user"), "")
+    return plan_for_chat(message, previous)
 
 async def _lookup_knowledge(plan: SearchPlan) -> KnowledgeResult:
     if plan.language_query:
@@ -184,6 +189,11 @@ async def chat(
                 detail="Сообщение не должно быть пустым.",
             )
 
+        history = prepare_history(request)
+        plan = _chat_plan(message, history)
+        if plan.clarify_document:
+            return ChatResponse(answer=DOCUMENT_CLARIFICATION)
+
         try:
             llm = build_llm()
         except LLMError as exc:
@@ -192,8 +202,6 @@ async def chat(
             return _error_response(exc)
 
         _attach_provider_call_hook(llm, access)
-        history = prepare_history(request)
-        plan = plan_for_chat(message)
         knowledge = await _lookup_knowledge(plan)
         parts: list[str] = []
 
@@ -244,15 +252,17 @@ async def chat_stream(
             detail="Сообщение не должно быть пустым.",
         )
 
+    history = prepare_history(request)
+    plan = _chat_plan(message, history)
     try:
-        llm = build_llm()
+        llm = None if plan.clarify_document else build_llm()
     except LLMError as exc:
         logger.error("llm is not available: %s", exc.reason)
         await _release_access(access, refund=True)
         return _error_response(exc)
 
-    _attach_provider_call_hook(llm, access)
-    history = prepare_history(request)
+    if llm is not None:
+        _attach_provider_call_hook(llm, access)
     guard = _StreamGuard(access)
 
     def usage_fields() -> dict[str, object]:
@@ -265,11 +275,18 @@ async def chat_stream(
         }
 
     async def generate() -> AsyncIterator[str]:
+        if llm is None:
+            try:
+                guard.mark_answered()
+                yield sse_event("token", {"text": DOCUMENT_CLARIFICATION})
+                yield sse_event("done", {"status": "ok", **usage_fields()})
+            finally:
+                await guard.close()
+            return
         queue: asyncio.Queue[tuple[str, str | LLMError | KnowledgeResult]] = asyncio.Queue(16)
 
         async def pump() -> None:
             try:
-                plan = plan_for_chat(message)
                 if plan.language_query:
                     await queue.put(("status", "searching_language"))
                 elif plan.queries:

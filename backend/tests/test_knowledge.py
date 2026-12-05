@@ -133,7 +133,7 @@ def test_chat_stream_and_json_use_bounded_context_and_publish_revision(monkeypat
     monkeypatch.setattr(chat, "knowledge_engine", lambda: KnowledgeEngine(
         provider, ttl=10, entries=2, timeout=1,
     ))
-    monkeypatch.setattr(chat, "plan_for_chat", plan_search)
+    monkeypatch.setattr(chat, "plan_for_chat", lambda message, _previous: plan_search(message))
 
     class Model:
         async def stream(self, message, _history):
