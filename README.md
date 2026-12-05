@@ -168,6 +168,7 @@ python scripts/check_model.py gemini-3.6-flash
 - [Развёртывание](docs/DEPLOYMENT.md)
 - [Безопасность](docs/SECURITY.md)
 - [Этапы и контрольные вопросы](docs/ROADMAP.md)
+- [Yanka Language 1.0: правила, импорт и откат](docs/LANGUAGE.md)
 
 ## Этапы разработки
 
