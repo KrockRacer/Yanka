@@ -3,6 +3,15 @@
 .env.local
 .env.*
 !.env.example
+.deployment.local.md
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+*firebase-adminsdk*.json
+application_default_credentials.json
+credentials.json
 
 # Python
 .venv/
