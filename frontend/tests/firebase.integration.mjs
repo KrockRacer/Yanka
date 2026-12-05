@@ -6,6 +6,7 @@ import {
   signInWithEmailAndPassword, signOut,
 } from 'firebase/auth'
 import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore'
+import { createServer } from 'vite'
 
 const projectId = 'demo-yanka'
 const admin = 'http://127.0.0.1:8080/v1/projects/demo-yanka/databases/(default)/documents'
@@ -23,7 +24,12 @@ function client(name) {
 test('Firebase emulators: login, ownership, legacy data, and retriable deletion', async (t) => {
   const owner = client('owner')
   const other = client('other')
-  t.after(() => Promise.all([deleteApp(owner.app), deleteApp(other.app)]))
+  const vite = await createServer({
+    configFile: false,
+    envFile: false,
+    server: { middlewareMode: true, ws: false },
+  })
+  t.after(() => Promise.all([deleteApp(owner.app), deleteApp(other.app), vite.close()]))
 
   const email = `owner-${crypto.randomUUID()}@example.test`
   const password = 'demo-password-only'
@@ -35,26 +41,49 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
   const message = `${chat}/messages/message1`
   const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
 
+  const { createFirestoreConversationStore } = await vite.ssrLoadModule(
+    '/src/lib/conversations/firestoreStore.ts',
+  )
+  const store = createFirestoreConversationStore(user.uid, owner.db)
   // Seed the previous inline format using the emulator's admin identity.
   const legacy = await fetch(`${admin}/${chat}`, {
     method: 'PATCH', headers,
     body: JSON.stringify({
-      fields: { messages: { arrayValue: { values: [{ stringValue: 'legacy' }] } } },
+      fields: {
+        title: { stringValue: 'Legacy chat' },
+        createdAt: { integerValue: '1' },
+        updatedAt: { integerValue: '2' },
+        messages: {
+          arrayValue: {
+            values: [{
+              mapValue: {
+                fields: {
+                  id: { stringValue: 'message1' },
+                  role: { stringValue: 'user' },
+                  content: { stringValue: 'Preserved' },
+                },
+              },
+            }],
+          },
+        },
+      },
     }),
   })
   assert.equal(legacy.status, 200)
-  assert.deepEqual((await getDoc(doc(owner.db, chat))).data().messages, ['legacy'])
+  const loaded = await store.get('example')
+  assert.deepEqual(loaded?.messages, [{ id: 'message1', role: 'user', content: 'Preserved' }])
   await assert.rejects(getDoc(doc(other.db, chat)), { code: 'permission-denied' })
   await assert.rejects(
     setDoc(doc(other.db, `users/${other.auth.currentUser.uid}`), {}),
     { code: 'permission-denied' },
   )
 
-  // Exercise the new representation and validate the shape enforced by rules.
-  await setDoc(doc(owner.db, chat), {
-    schema: 2, title: 'Test chat', createdAt: 1, updatedAt: 2, messageCount: 1,
-  })
-  await setDoc(doc(owner.db, message), { role: 'user', content: 'Preserved', index: 0 })
+  // Saving through the application store migrates the inline representation.
+  await store.save(loaded)
+  const migrated = (await getDoc(doc(owner.db, chat))).data()
+  assert.equal(migrated.schema, 2)
+  assert.equal(migrated.messages, undefined)
+  assert.deepEqual((await store.get('example')).messages, loaded.messages)
   assert.equal((await getDoc(doc(owner.db, message))).data().content, 'Preserved')
   await assert.rejects(
     setDoc(doc(owner.db, message), { role: 'system', content: 'Invalid', index: 0 }),

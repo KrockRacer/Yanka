@@ -88,12 +88,15 @@ export async function deleteConversationTree(
   )
 }
 
-export function createFirestoreConversationStore(uid: string): ConversationStore {
-  if (!firestore) {
+export function createFirestoreConversationStore(
+  uid: string,
+  db: Firestore | null = firestore,
+): ConversationStore {
+  if (!db) {
     throw new Error('Firestore is not configured')
   }
 
-  const database = firestore
+  const database = db
   const conversations = collection(database, 'users', uid, 'conversations')
   // What this tab knows is stored for each chat: lets save() write only new or
   // changed messages instead of the whole conversation.
