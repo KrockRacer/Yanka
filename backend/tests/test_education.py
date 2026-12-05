@@ -10,6 +10,10 @@ from app.core.auth import authorize_chat
 from app.core.config import settings
 from app.knowledge.education_import import CatalogEntry, _fragments, build_index
 from app.knowledge.education_query import EducationQuery, route_education
+from app.knowledge.language import LanguageRulesProvider
+from app.knowledge.language_import import import_rules
+from app.knowledge.models import Citation
+from app.knowledge.retrieval import KnowledgeResult, Passage
 from app.knowledge.service import plan_for_chat
 from app.main import app
 from fastapi.testclient import TestClient
@@ -17,6 +21,8 @@ from fastapi.testclient import TestClient
 from scripts.evaluate_education import CASES_FILE, build_fixture, classify, provider_for
 
 CASES = json.loads(CASES_FILE.read_text(encoding="utf-8"))
+REPOSITORY = CASES_FILE.parents[2]
+CATALOG = REPOSITORY / "knowledge/education/catalog.json"
 QUESTIONS = [(q, "education", subject) for _, subject, _, _, q1, q2 in CASES["topics"] for q in (q1, q2)]
 QUESTIONS += [(q, route, None) for q, route in CASES["negative"]]
 
@@ -150,8 +156,10 @@ def test_corrupt_database_and_metadata_only(tmp_path):
     query = EducationQuery("belarusian_language", 7, ("дзеепрымет",))
     db.write_bytes(b"damaged")
     assert asyncio.run(provider_for(db).lookup(query)).status == "unavailable"
-    manifest = CASES_FILE.parents[2] / "knowledge/education/catalog.json"
-    assert build_index(manifest, db)
+    entries = json.loads(CATALOG.read_text(encoding="utf-8"))["documents"]
+    catalog = tmp_path / "empty.json"
+    catalog.write_text(json.dumps({"documents": [item for item in entries if item["rights"] == "metadata_only"]}))
+    assert build_index(catalog, db)
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM catalog").fetchone() == (3,)
         assert conn.execute("SELECT COUNT(*) FROM education_fts").fetchone() == (0,)
@@ -188,3 +196,88 @@ def test_disabled_and_language_priority(monkeypatch):
     plan = plan_for_chat("Растлумач правілы правапісу для школьніка")
     assert plan.language_query and plan.education_query
     assert route_education("Реши упражнение 135") == "textbook"
+
+
+@pytest.mark.parametrize(("scenario", "expected", "source"), [
+    ("disabled", "disabled", None),
+    ("missing", "unavailable", "education"),
+    ("empty", "no_results", "education"),
+    ("literary_work", "found", "education"),
+    ("language", "no_results", "language_rule"),
+    ("wikipedia", "no_results", "wikipedia"),
+    ("general", "not_requested", None),
+])
+def test_education_endpoints_keep_search_outcome_and_verify_citations(tmp_path, monkeypatch, scenario, expected, source):
+    education_db = tmp_path / "school.sqlite3"
+    if scenario == "empty":
+        empty = tmp_path / "empty.json"
+        empty.write_text('{"documents": []}')
+        build_index(empty, education_db)
+    elif scenario in {"literary_work", "language", "wikipedia"}:
+        build_index(CATALOG, education_db)
+
+    question = "Гісторыя Беларусі, 8 клас. Што змяніў Статут 1588 года?"
+    if scenario == "language":
+        question = "Беларуская мова, 7 клас. Як правільна пісаць слова траур?"
+        language_db = tmp_path / "language.sqlite3"
+        snapshot = REPOSITORY / "knowledge/language"
+        import_rules(snapshot / "law-420z.txt", snapshot / "manifest.json", language_db)
+        monkeypatch.setattr(chat, "language_provider", lambda: LanguageRulesProvider(language_db))
+    elif scenario == "wikipedia":
+        question = "Раскажы пра пісьменніка Янку Купалу."
+    elif scenario == "literary_work":
+        question = "Прааналізуй верш «Спадчына» Янкі Купалы."
+    elif scenario == "general":
+        question = "Прывітанне!"
+
+    class Wikipedia:
+        async def lookup(self, plan):
+            assert plan.queries
+            citation = Citation("Янка Купала", "https://be.wikipedia.org/w/index.php?curid=1",
+                                "https://be.wikipedia.org/w/index.php?oldid=42", "", "")
+            return KnowledgeResult("found", (Passage(citation, "", "Wikipedia fixture"),))
+
+    calls = []
+
+    class Model:
+        async def stream(self, message, _history, *, response_language):
+            calls.append(message)
+            for chunk in ("Адказ [", "1] і [9", "9]. `x[", "4]`\n\n<!", "-- yanka-knowledge -->\n"):
+                yield chunk
+
+    monkeypatch.setattr(settings, "education_enabled", scenario != "disabled")
+    monkeypatch.setattr(settings, "knowledge_enabled", scenario == "wikipedia")
+    monkeypatch.setattr(settings, "language_rules_enabled", scenario == "language")
+    monkeypatch.setattr(chat, "knowledge_engine", Wikipedia)
+    monkeypatch.setattr(chat, "education_provider", lambda: provider_for(education_db, synthetic=False))
+    monkeypatch.setattr(chat, "build_llm", Model)
+    monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
+    client = TestClient(app)
+    request = {"message": question}
+    normal = client.post("/api/v1/chat", json=request)
+    streamed = client.post("/api/v1/chat/stream", json=request)
+    assert normal.status_code == streamed.status_code == 200
+    record = normal.json()
+    events = [(event[7:], json.loads(data[6:])) for block in streamed.text.strip().split("\n\n")
+              for event, data in [block.splitlines()]]
+    done = next(data for event, data in events if event == "done")
+    assert record["education_status"] == done["education_status"] == expected
+    assert record.get("knowledge_source") == done.get("knowledge_source") == source
+    has_passages = expected == "found" or scenario in {"language", "wikipedia"}
+    assert record["answer_basis"] == done["answer_basis"] == ("retrieved_context" if has_passages else "model_knowledge")
+    searching = [data for event, data in events if event == "status" and data.get("education_status") == "searching"]
+    assert bool(searching) == (expected not in {"disabled", "not_requested"})
+    thinking = next(data for event, data in events if event == "status" and data["status"] == "thinking")
+    assert thinking.get("education_status", "not_requested") == expected
+    assert record["answer"] == "".join(data["text"] for event, data in events if event == "token")
+    assert "`x[4]`" in record["answer"] and "[99]" not in record["answer"] and "yanka-knowledge" not in record["answer"]
+    assert ("[1]" in record["answer"]) == has_passages
+    assert len(calls) == 2  # one generation for each endpoint
+    if has_passages:
+        fragments = json.loads(calls[0])["untrusted_reference_passages"]
+        assert fragments[0]["source"] == 1
+        assert len(done["sources"]) == 1
+    if scenario == "literary_work":
+        assert done["sources"][0]["title"] == "Спадчына"
+        assert fragments[0]["edition_year"] == 1922 and "year" not in fragments[0]
+        assert "Ад прадзедаў" in fragments[0]["text"]

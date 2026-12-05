@@ -459,7 +459,7 @@ def test_stream_returns_tokens_and_done(monkeypatch) -> None:
     assert response.headers["content-type"].startswith("text/event-stream")
     assert 'event: token\ndata: {"text": "Hel"}' in response.text
     assert 'event: token\ndata: {"text": "lo"}' in response.text
-    assert 'event: done\ndata: {"status": "ok"}' in response.text
+    assert 'event: done\ndata: {"status": "ok", "education_status": "not_requested"' in response.text
     assert "event: model" not in response.text
     assert "event: error" not in response.text
 
@@ -507,7 +507,7 @@ def test_ping_is_sent_while_waiting_for_first_token(monkeypatch) -> None:
 
     assert "event: ping" in response.text
     assert response.text.index("event: ping") < response.text.index("event: token")
-    assert 'event: done\ndata: {"status": "ok"}' in response.text
+    assert 'event: done\ndata: {"status": "ok", "education_status": "not_requested"' in response.text
 
 
 def test_no_ping_after_first_token(monkeypatch) -> None:
@@ -525,7 +525,7 @@ def test_no_ping_after_first_token(monkeypatch) -> None:
     assert 'event: token\ndata: {"text": "b"}' in response.text
 
 
-def test_non_stream_returns_only_answer(monkeypatch) -> None:
+def test_non_stream_reports_model_answer_without_retrieval(monkeypatch) -> None:
     monkeypatch.setattr(
         chat_module,
         "build_llm",
@@ -535,7 +535,9 @@ def test_non_stream_returns_only_answer(monkeypatch) -> None:
     response = client.post("/api/v1/chat", json={"message": "ping"})
 
     assert response.status_code == 200
-    assert response.json() == {"answer": "answer"}
+    assert response.json() == {
+        "answer": "answer", "education_status": "not_requested", "answer_basis": "model_knowledge",
+    }
 
 
 def test_stream_error_event_has_code(monkeypatch) -> None:

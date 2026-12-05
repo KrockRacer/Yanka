@@ -52,6 +52,23 @@ def _open_database(path: Path) -> sqlite3.Connection:
 
 
 def _rank(db: sqlite3.Connection, query: LanguageQuery) -> list[int]:
+    if query.exact_words:
+        # The existing snapshot has 66 short paragraphs. Whole-word comparison
+        # keeps apostrophes and ignores only stress marks in normative examples.
+        words = set(query.exact_words)
+        matches = []
+        for row in db.execute("SELECT number, body FROM rules ORDER BY number"):
+            lines = normalize(row["body"]).replace("\u0301", "").splitlines()
+            score = max((
+                len(words.intersection(WORD.findall(line))) * (2 if "але:" in line or "выключэнне" in line else 1)
+                for line in lines
+            ), default=0)
+            if not score and row["number"] in query.paragraphs:
+                # The contrast can be illustrated by an inflected form of the same word.
+                score = len(words.intersection(search_prefix(word) for word in WORD.findall(" ".join(lines))))
+            if score:
+                matches.append((row["number"] in query.paragraphs, score, row["number"]))
+        return [number for _, _, number in sorted(matches, key=lambda match: (-match[0], -match[1], match[2]))[:3]]
     if query.paragraphs:
         return list(query.paragraphs)
     terms = _prefixes(query.keywords)
@@ -112,7 +129,11 @@ def _excerpt(
     fitting = [(index, text) for index, text in candidates if len(text) <= budget]
     if not fitting:
         return ""
-    anchor, result = max(fitting, key=lambda item: (len(_hits(normalize(item[1]), terms)), -item[0]))
+    exact = set(query.exact_words)
+    anchor, result = max(fitting, key=lambda item: (
+        len(exact.intersection(WORD.findall(normalize(item[1]).replace("\u0301", "")))),
+        len(_hits(normalize(item[1]), terms)), -item[0],
+    ))
     # Include complete adjacent points only. Examples and exceptions stay
     # attached to their point. Never join disconnected lines into a rule.
     for _, text in candidates[anchor + 1:]:
@@ -170,7 +191,7 @@ class LanguageRulesProvider:
             return await asyncio.to_thread(self._find, query)
 
     async def lookup(self, query: LanguageQuery) -> KnowledgeResult:
-        if not query.paragraphs and not query.keywords:
+        if not (query.paragraphs or query.keywords or query.exact_words):
             return KnowledgeResult("no_results", source_kind="language_rule")
         try:
             async with asyncio.timeout(1.0):

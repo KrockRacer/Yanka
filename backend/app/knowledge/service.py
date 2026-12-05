@@ -1,3 +1,4 @@
+from dataclasses import replace
 from functools import lru_cache
 
 from app.core.config import settings
@@ -11,7 +12,10 @@ from app.knowledge.wikipedia import BelarusianWikipedia
 
 def plan_for_chat(message: str, previous_user_message: str = "") -> SearchPlan:
     language = route_language(message, previous_user_message) if settings.language_rules_enabled else None
-    education = route_education(message) if settings.education_enabled else None
+    education = route_education(message)
+    education_disabled = education is not None and not settings.education_enabled
+    if education_disabled:
+        education = None
     if education in ("textbook", "grade"):
         return SearchPlan((), education_clarification=education)
     if isinstance(education, EducationQuery):
@@ -22,10 +26,12 @@ def plan_for_chat(message: str, previous_user_message: str = "") -> SearchPlan:
             language_query=normative, education_query=education,
         )
     if language:
-        return SearchPlan((), topic="language", language_query=language)
-    if ambiguous_paragraph(message):
-        return SearchPlan((), clarify_document=True)
-    return plan_search(message) if settings.knowledge_enabled else SearchPlan(())
+        plan = SearchPlan((), topic="language", language_query=language)
+    elif ambiguous_paragraph(message):
+        plan = SearchPlan((), clarify_document=True)
+    else:
+        plan = plan_search(message) if settings.knowledge_enabled else SearchPlan(())
+    return replace(plan, education_disabled=True) if education_disabled else plan
 
 
 @lru_cache

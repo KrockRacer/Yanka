@@ -10,7 +10,7 @@ from app.core.auth import authorize_chat
 from app.core.config import settings
 from app.knowledge.language import LanguageRulesProvider, _excerpt
 from app.knowledge.language_import import import_rules
-from app.knowledge.language_output import verified_paragraphs
+from app.knowledge.language_output import verified_references
 from app.knowledge.language_query import LanguageQuery, normalize, route_language
 from app.knowledge.service import plan_for_chat
 from app.main import app
@@ -25,6 +25,40 @@ def index(tmp_path_factory):
     database = tmp_path_factory.mktemp("rules") / "language.sqlite3"
     assert import_rules(SNAPSHOT / "law-420z.txt", SNAPSHOT / "manifest.json", database)
     return database
+
+
+@pytest.mark.parametrize(("question", "expected", "word"), [
+    ("Як правільна пісаць слова траур?", 15, "але: траур"),
+    ("Чаму траур, а не траўр?", 15, "але: траур"),
+    ("Як правільна: універсітэт ці ўніверсітэт?", 15, "ва ўніверсітэце"),
+    ("Як правільна пісаць слова «кансіліум»?", 15, "кансіліум"),
+    ("Як правільна пісаць слова «дзьмухавец»?", 18, "дзьмухавец"),
+    ("Как правильно написать слово соус по-белорусски?", 15, "соус"),
+])
+def test_short_spelling_questions_use_normative_examples(index, question, expected, word):
+    query = route_language(question)
+    assert query and query.exact_words
+    result = asyncio.run(LanguageRulesProvider(index).lookup(query))
+    assert result.passages[0].source.paragraph == expected
+    assert word in result.passages[0].text
+
+
+@pytest.mark.parametrize("question", [
+    "Правер правапіс гэтага слова.",
+    "Ці правільна напісана гэтае слова?",
+    "Как правильно написать это слово по-белорусски?",
+])
+def test_spelling_questions_without_a_word_do_not_guess_a_rule(question):
+    assert route_language(question) == LanguageQuery((), ())
+
+
+@pytest.mark.parametrize("question", [
+    "Как правильно написать слово кофе по-русски?",
+    "Чаму гэта аўтобус, а не цягнік?",
+    "Як правільна: падключыць ці адключыць?",
+])
+def test_spelling_router_leaves_unrelated_questions_alone(question):
+    assert route_language(question) is None
 
 
 def test_import_preserves_structure_is_idempotent_and_checks_integrity(index, tmp_path):
@@ -190,7 +224,9 @@ def test_paragraph_clarification_does_not_use_model_or_assistant_history(monkeyp
     assert "з якога дакумента" in streamed.text
     assert "event: done" in streamed.text
     assert "searching_language" not in streamed.text
-    assert client.post("/api/v1/chat", json=request).json() == {"answer": chat.DOCUMENT_CLARIFICATION}
+    assert client.post("/api/v1/chat", json=request).json() == {
+        "answer": chat.DOCUMENT_CLARIFICATION, "education_status": "not_requested",
+    }
 
 
 def test_language_chat_stream_sends_actual_citations(index, monkeypatch):
@@ -220,6 +256,8 @@ def test_paragraph_filter_preserves_text_across_chunk_boundaries():
             yield token
 
     async def collect():
-        return "".join([chunk async for chunk in verified_paragraphs(stream(), frozenset({15}))])
+        return "".join([
+            chunk async for chunk in verified_references(stream(), source_count=0, allowed_paragraphs=frozenset({15}))
+        ])
 
     assert asyncio.run(collect()) == "Спасылкі: § 15 і § …"

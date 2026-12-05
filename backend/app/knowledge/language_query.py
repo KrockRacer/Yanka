@@ -45,6 +45,19 @@ LANGUAGE_INTENT = re.compile(
     r"(?:памыл|ошиб|прапан|предлож|тэкст|текст)",
     re.IGNORECASE | re.DOTALL,
 )
+SPELLING_WORD = r"[«\"']?([^\W\d_]+(?:'[^\W\d_]+)*)[»\"']?"
+SPELLING_REQUEST = re.compile(
+    r"(?:^|[.!?]\s+)(?:як\s+правільна\s+пісаць|как\s+правильно\s+(?:на)?писать)"
+    rf"\s+(?:слов[ао]\s+)?{SPELLING_WORD}(?=[.?!,:;]|\s+па-беларуску|\s+по-белорусски|$)"
+)
+SPELLING_CHOICE = re.compile(
+    rf"^(?:чаму|почему|як\s+правільна\s*:|как\s+правильно\s*:)\s*{SPELLING_WORD}"
+    rf"\s*(?:,\s*а\s+не|\s+ці|\s+или)\s*{SPELLING_WORD}[?.!]*$"
+)
+SPELLING_CLARIFICATION = re.compile(
+    r"^(?:правер\s+правапіс\s+гэтага\s+слова|ці\s+правільна\s+напісана\s+гэтае\s+слова|"
+    r"как\s+правильно\s+написать\s+это\s+слово\s+по-белорусски)[?.!]*$"
+)
 STOPWORDS = frozenset(
     ["калі", "што", "такое", "як", "правіла", "правілы", "растлумач", "пішацца", "ставіцца", "трэба", "правільна", "ўжываць", "беларускай", "мовы", "калі", "перад", "когда", "что", "как", "правило", "правила", "пишется", "ставится", "правильно", "перед", "белорусском", "языке", "буква", "выпраў", "памылкі", "исправь", "ошибки", "беларускім", "белорусском", "сказе", "предложении"]
 )
@@ -106,6 +119,7 @@ class LanguageQuery:
     paragraphs: tuple[int, ...]
     keywords: tuple[str, ...]
     explicit: bool = False
+    exact_words: tuple[str, ...] = ()
 
 
 def search_prefix(word: str) -> str:
@@ -122,7 +136,29 @@ def _intent(text: str) -> tuple[bool, tuple[int, ...]]:
     paragraphs = tuple(dict.fromkeys(
         number for pattern, numbers in TOPICS if re.search(pattern, text) for number in numbers
     ))[:3]
-    return bool(paragraphs or LANGUAGE_INTENT.search(text) or ACT_420.search(text)), paragraphs
+    return bool(
+        paragraphs or LANGUAGE_INTENT.search(text) or ACT_420.search(text)
+        or SPELLING_REQUEST.search(text) or SPELLING_CLARIFICATION.fullmatch(text)
+    ), paragraphs
+
+
+def _spelling_query(text: str) -> LanguageQuery | None:
+    if SPELLING_CLARIFICATION.fullmatch(text):
+        return LanguageQuery((), ())
+    if match := SPELLING_REQUEST.search(text):
+        if "как правильно" in match[0] and not EXPLICIT_BELARUSIAN.search(text):
+            return None
+        if match[1] in STOPWORDS:
+            return None
+        return LanguageQuery((), (), exact_words=(match[1],))
+    if match := SPELLING_CHOICE.fullmatch(text):
+        first, second = match.groups()
+        if (
+            first != second and min(len(first), len(second)) >= 3
+            and first.replace("ў", "у") == second.replace("ў", "у")
+        ):
+            return LanguageQuery((15,), (), exact_words=(first, second))
+    return None
 
 
 def ambiguous_paragraph(message: str) -> bool:
@@ -138,7 +174,7 @@ def _foreign_context(text: str) -> bool:
 
 
 def route_language(message: str, previous_user_message: str = "") -> LanguageQuery | None:
-    text = WORD.sub(lambda match: TYPOS.get(match[0], match[0]), normalize(message[:4000]))
+    text = WORD.sub(lambda match: TYPOS.get(match[0], match[0]), normalize(message[:4000])).strip()
     if _foreign_context(text):
         return None
     intent, paragraphs = _intent(text)
@@ -149,6 +185,8 @@ def route_language(message: str, previous_user_message: str = "") -> LanguageQue
         if intent or contextual:
             return LanguageQuery(direct, (), explicit=True)
         return None
+    if spelling := _spelling_query(text):
+        return spelling
     if not intent:
         return None
     keywords = tuple(dict.fromkeys(

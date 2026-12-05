@@ -3,7 +3,7 @@ import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,9 +14,9 @@ from starlette.background import BackgroundTask
 from app.core.auth import ChatAccess, authorize_chat, get_limit_store
 from app.core.config import settings
 from app.core.limits import LimitExceeded
-from app.knowledge.language_output import verified_paragraphs
+from app.knowledge.language_output import verified_references
 from app.knowledge.models import Citation, SourceKind
-from app.knowledge.retrieval import KnowledgeResult, SearchPlan, SearchStatus
+from app.knowledge.retrieval import EducationStatus, KnowledgeResult, SearchPlan, SearchStatus
 from app.knowledge.service import (
     education_provider,
     knowledge_engine,
@@ -62,6 +62,8 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+    education_status: EducationStatus = "not_requested"
+    answer_basis: Literal["model_knowledge", "retrieved_context"] | None = None
     knowledge_status: SearchStatus | None = None
     knowledge_source: SourceKind | None = None
     sources: list[Citation] | None = None
@@ -98,19 +100,17 @@ async def _lookup_knowledge(plan: SearchPlan) -> KnowledgeResult:
         budget = 12000 - sum(len(passage.text) for passage in language.passages)
         education = await education_provider().lookup(plan.education_query, budget)
         if education.passages:
-            return KnowledgeResult("found", (language.passages + education.passages)[:5], "education")
+            return KnowledgeResult("found", (language.passages + education.passages)[:5], "education", "found")
+        outcome: EducationStatus = "unavailable" if education.status == "unavailable" else "no_results"
         if language.passages:
-            return language
+            return replace(language, education_status=outcome)
         if plan.queries:
             wikipedia = await knowledge_engine().lookup(plan)
             if wikipedia.passages:
-                return wikipedia
-        return education
-    if plan.language_query:
-        return language
-    if plan.queries:
-        return await knowledge_engine().lookup(plan)
-    return KnowledgeResult()
+                return replace(wikipedia, education_status=outcome)
+        return replace(education, education_status=outcome)
+    result = await knowledge_engine().lookup(plan) if plan.queries else language
+    return replace(result, education_status="disabled") if plan.education_disabled else result
 
 
 def _clarification(plan: SearchPlan, response_language: ResponseLanguage) -> str | None:
@@ -123,12 +123,26 @@ def _clarification(plan: SearchPlan, response_language: ResponseLanguage) -> str
 
 
 def _verified_stream(chunks: AsyncIterator[str], knowledge: KnowledgeResult) -> AsyncIterator[str]:
-    if knowledge.source_kind not in {"language_rule", "education"}:
-        return chunks
-    allowed = frozenset(
-        source.paragraph for source in knowledge.sources() if source.paragraph is not None
+    sources = knowledge.sources()
+    paragraphs = (
+        frozenset(source.paragraph for source in sources if source.paragraph is not None)
+        if knowledge.source_kind in {"language_rule", "education"} else None
     )
-    return verified_paragraphs(chunks, allowed)
+    return verified_references(chunks, source_count=len(sources), allowed_paragraphs=paragraphs)
+
+
+def _knowledge_fields(knowledge: KnowledgeResult) -> dict[str, object]:
+    fields: dict[str, object] = {
+        "education_status": knowledge.education_status,
+        "answer_basis": "retrieved_context" if knowledge.passages else "model_knowledge",
+    }
+    if knowledge.status != "skipped":
+        fields.update(
+            knowledge_status=knowledge.status,
+            knowledge_source=knowledge.source_kind,
+            sources=[asdict(source) for source in knowledge.sources()],
+        )
+    return fields
 
 
 def _retry_after(exc: LLMError) -> int | None:
@@ -231,7 +245,9 @@ async def chat(
         history = prepare_history(request)
         plan = _chat_plan(message, history)
         if clarification := _clarification(plan, request.response_language):
-            return ChatResponse(answer=clarification)
+            return ChatResponse(
+                answer=clarification, education_status="disabled" if plan.education_disabled else "not_requested",
+            )
 
         try:
             llm = build_llm()
@@ -269,12 +285,7 @@ async def chat(
             return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
 
         answered = True
-        if knowledge.status != "skipped":
-            return ChatResponse(
-                answer=answer, knowledge_status=knowledge.status, knowledge_source=knowledge.source_kind,
-                sources=list(knowledge.sources()),
-            )
-        return ChatResponse(answer=answer)
+        return ChatResponse(answer=answer, **_knowledge_fields(knowledge))
     finally:
         await _release_access(access, refund=refund_allowed and not answered)
 
@@ -321,7 +332,10 @@ async def chat_stream(
             try:
                 guard.mark_answered()
                 yield sse_event("token", {"text": clarification})
-                yield sse_event("done", {"status": "ok", **usage_fields()})
+                yield sse_event("done", {
+                    "status": "ok", **usage_fields(),
+                    "education_status": "disabled" if plan.education_disabled else "not_requested",
+                })
             finally:
                 await guard.close()
             return
@@ -336,7 +350,7 @@ async def chat_stream(
                 elif plan.queries:
                     await queue.put(("status", "searching"))
                 knowledge = await _lookup_knowledge(plan)
-                await queue.put(("status", "thinking"))
+                await queue.put(("ready", knowledge))
                 chunks = llm.stream(
                     knowledge.model_input(message, plan), history, response_language=request.response_language,
                 )
@@ -368,7 +382,15 @@ async def chat_stream(
                         continue
 
                     if kind == "status":
-                        yield sse_event("status", {"status": payload, **usage_fields()})
+                        education_fields = {"education_status": "searching"} if payload == "searching_education" else {}
+                        yield sse_event("status", {"status": payload, **usage_fields(), **education_fields})
+                    elif kind == "ready":
+                        assert isinstance(payload, KnowledgeResult)
+                        education_fields = (
+                            {"education_status": payload.education_status}
+                            if payload.education_status != "not_requested" else {}
+                        )
+                        yield sse_event("status", {"status": "thinking", **usage_fields(), **education_fields})
                     elif kind == "token":
                         first_token = False
                         guard.mark_answered()
@@ -389,16 +411,9 @@ async def chat_stream(
                         return
                     else:
                         assert isinstance(payload, KnowledgeResult)
-                        sources: dict[str, object] = {}
-                        if payload.status != "skipped":
-                            sources = {
-                                "knowledge_status": payload.status,
-                                "knowledge_source": payload.source_kind,
-                                "sources": [asdict(source) for source in payload.sources()],
-                            }
                         yield sse_event(
                             "done",
-                            {"status": "ok", **usage_fields(), **sources},
+                            {"status": "ok", **usage_fields(), **_knowledge_fields(payload)},
                         )
                         return
         except TimeoutError:

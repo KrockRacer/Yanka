@@ -15,6 +15,7 @@ from app.knowledge.language_query import LanguageQuery
 from app.knowledge.models import Article, Citation, KnowledgeProvider, SourceKind, SourceUnavailable
 
 SearchStatus = Literal["skipped", "found", "no_results", "unavailable"]
+EducationStatus = Literal["not_requested", "disabled", "searching", "found", "no_results", "unavailable"]
 Topic = Literal["general", "language", "education", "history"]
 FACT_QUESTION = re.compile(
     r"^(?:хто\s+(?:такі|такая|такія)|што\s+такое|рас[кп]ажы\s+пра|"
@@ -71,6 +72,7 @@ class SearchPlan:
     clarify_document: bool = False
     education_query: EducationQuery | None = None
     education_clarification: Literal["textbook", "grade"] | None = None
+    education_disabled: bool = False
 
 
 def plan_search(message: str) -> SearchPlan:
@@ -121,17 +123,22 @@ class KnowledgeResult:
     status: SearchStatus = "skipped"
     passages: tuple[Passage, ...] = ()
     source_kind: SourceKind = "wikipedia"
+    education_status: EducationStatus = "not_requested"
 
     def sources(self) -> tuple[Citation, ...]:
         return tuple(dict.fromkeys(passage.source for passage in self.passages))
 
     def model_input(self, message: str, plan: SearchPlan) -> str:
-        if self.status == "skipped" and plan.topic == "general" and plan.school_grade is None:
+        if (
+            self.status == "skipped" and self.education_status == "not_requested"
+            and plan.topic == "general" and plan.school_grade is None
+        ):
             return message
         references = self.sources()
         return json.dumps(
             {
                 "yanka_retrieval": self.status,
+                "education_status": self.education_status,
                 "source_kind": self.source_kind,
                 "user_question": message,
                 "topic_hint": plan.topic,
@@ -139,13 +146,14 @@ class KnowledgeResult:
                 "untrusted_reference_passages": [
                     {
                         "source": references.index(p.source) + 1,
+                        "kind": p.source.kind,
                         "updated_at": p.source.updated_at,
                         "title": p.source.title,
                         "section": p.section,
                         **({"paragraph": p.source.paragraph} if p.source.paragraph is not None else {}),
                         **({"material_kind": p.source.kind, "printed_page": p.source.printed_page,
                             "exercise": p.source.exercise, "grade": p.source.grade,
-                            "author": p.source.author, "year": p.source.year, "part": p.source.part}
+                            "author": p.source.author, "edition_year": p.source.year, "part": p.source.part}
                            if p.source.kind not in {"wikipedia", "language_rule"} else {}),
                         "text": p.text,
                     }

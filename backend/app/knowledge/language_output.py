@@ -2,25 +2,66 @@ import re
 from collections.abc import AsyncIterator
 
 PARAGRAPH = re.compile(r"(§[ \t]{0,8})([0-9]+)")
-PENDING = re.compile(r"§[ \t]{0,8}[0-9]{0,8}$")
+SOURCE_ID = re.compile(r"\[([0-9]+)\]")
+PENDING = re.compile(r"(?:§[ \t]{0,8}[0-9]*|\[[0-9]*|`+)\Z")
+CODE_DELIMITER = re.compile(r"`+")
+APPENDIX_MARKER = "<!-- yanka-knowledge -->"
 
 
-async def verified_paragraphs(
-    chunks: AsyncIterator[str], allowed: frozenset[int],
+async def verified_references(
+    chunks: AsyncIterator[str], *, source_count: int,
+    allowed_paragraphs: frozenset[int] | None = None,
 ) -> AsyncIterator[str]:
-    """Keep numeric § references tied to the retrieved paragraphs."""
+    """Validate identifiers against supplied metadata, without judging factual support."""
     pending = ""
+    code_ticks = 0
 
-    def replace(match: re.Match[str]) -> str:
+    def replace_paragraph(match: re.Match[str]) -> str:
         number = match[2]
-        return match[0] if len(number) <= 2 and int(number) in allowed else f"{match[1]}…"
+        return (
+            match[0] if allowed_paragraphs is not None and len(number) <= 3 and int(number) in allowed_paragraphs
+            else f"{match[1]}…"
+        )
+
+    def replace_source(match: re.Match[str]) -> str:
+        number = match[1]
+        return match[0] if len(number) == 1 and 1 <= int(number) <= source_count else "[…]"
+
+    def prose(text: str) -> str:
+        text = SOURCE_ID.sub(replace_source, text)
+        return PARAGRAPH.sub(replace_paragraph, text) if allowed_paragraphs is not None else text
+
+    def clean(text: str) -> str:
+        nonlocal code_ticks
+        text = text.replace(APPENDIX_MARKER, "")
+        pieces = []
+        cursor = 0
+        for delimiter in CODE_DELIMITER.finditer(text):
+            part = text[cursor:delimiter.start()]
+            pieces.extend((part if code_ticks else prose(part), delimiter[0]))
+            ticks = len(delimiter[0])
+            if not code_ticks:
+                code_ticks = ticks
+            elif code_ticks == ticks:
+                code_ticks = 0
+            cursor = delimiter.end()
+        trailing = text[cursor:]
+        pieces.append(trailing if code_ticks else prose(trailing))
+        return "".join(pieces)
 
     async for chunk in chunks:
         ready = pending + chunk
         pending = ""
+        split = len(ready)
         if match := PENDING.search(ready):
-            pending, ready = ready[match.start():], ready[:match.start()]
+            split = match.start()
+        marker_start = ready.rfind("<")
+        if marker_start >= 0 and APPENDIX_MARKER.startswith(ready[marker_start:]):
+            split = min(split, marker_start)
+        pending, ready = ready[split:], ready[:split]
         if ready:
-            yield PARAGRAPH.sub(replace, ready)
+            rendered = clean(ready)
+            if rendered:
+                yield rendered
     if pending:
-        yield PARAGRAPH.sub(replace, pending)
+        yield clean(pending)

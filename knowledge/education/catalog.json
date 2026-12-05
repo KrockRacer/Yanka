@@ -45,6 +45,25 @@
       "official_url": "https://adu.by/ru/homeru/obrazovatelnyj-protsess/obshchee-srednee-obrazovanie/perechni-uchebnykh-izdanij.html",
       "url": "https://files.knihi.com/Knihi/skola/zvycajnyja/historyja/historyja.06kl.2023b.rus.pdf.zip/historyja.06kl.2023b_v1.rus.pdf#page=7",
       "rights": "metadata_only"
+    },
+    {
+      "id": "kupala-spadchyna-1922",
+      "title": "Спадчына",
+      "kind": "literary_work",
+      "subject": "belarusian_literature",
+      "language": "be",
+      "authors": ["Янка Купала"],
+      "year": 1922,
+      "publisher": "Беларускае каапэрацыйна-выдавецкае таварыства «Адраджэньне»",
+      "url": "https://be.wikisource.org/w/index.php?oldid=227281",
+      "license": "Public domain (original, Belarus and United States)",
+      "rights_holder": "Public domain. Original by Янка Купала, died in 1942.",
+      "rights_evidence": "1922 edition linked above; Belarus Law 262-Z arts. 20–21 https://www.wipo.int/wipolex/en/legislation/details/22302 and US Copyright Office Circular 22 https://www.copyright.gov/circs/circ22.pdf",
+      "rights": "verified",
+      "allow_indexing": true,
+      "allow_model": true,
+      "path": "texts/kupala-spadchyna-1922.json",
+      "sha256": "6953ef08c8b75ef09ce800c8acc3fe510fdf64541f4a4d8be07c86f9fdae3a59"
     }
   ]
 }

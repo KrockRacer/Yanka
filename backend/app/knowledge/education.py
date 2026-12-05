@@ -26,6 +26,10 @@ def _fts_terms(query: EducationQuery) -> tuple[str, ...]:
 def _score(row: sqlite3.Row, terms: tuple[str, ...], query: EducationQuery) -> float | None:
     if not terms:
         return None
+    if row["kind"] == "literary_work" and not any(
+        word.startswith(term) for word in TOKEN.findall(row["title_key"]) for term in terms
+    ):
+        return None  # An author match alone does not identify a specific work.
     title = TOKEN.findall(row["title"])
     body = TOKEN.findall(row["body"])
     heading_hits = {term for term in terms if any(word.startswith(term) for word in title)}
@@ -85,7 +89,7 @@ class EducationProvider:
                 order = "bm25(education_fts,5,1)" if not exact_exercise else "0"
                 rows = db.execute(
                     f"""
-                    SELECT f.id, f.payload fragment, c.payload document, c.kind, c.grade,
+                    SELECT f.id, f.payload fragment, c.payload document, c.kind, c.grade, c.title_key,
                            education_fts.title, education_fts.body, {order} rank
                     FROM education_fts
                     JOIN fragments f ON f.id=education_fts.rowid
