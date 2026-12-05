@@ -112,7 +112,7 @@ export default function ChatPage() {
   const isFinePointer = useMediaQuery('(pointer: fine)')
   const canSmoothScroll = settings.animations && !prefersReducedMotion
   const t = getUiText(settings.language)
-  const [searchingKnowledge, setSearchingKnowledge] = useState<'wikipedia' | 'language' | null>(null)
+  const [searchingKnowledge, setSearchingKnowledge] = useState<'wikipedia' | 'language' | 'education' | null>(null)
   const pageText = getPageText(settings.language)
 
   const [activeChat, setActiveChat] = useState<Conversation>(createDraftConversation)
@@ -519,7 +519,9 @@ export default function ChatPage() {
           applyUsage(data, false)
           if (data && typeof data === 'object' && 'status' in data) {
             setSearchingKnowledge(
-              data.status === 'searching_language' ? 'language' : data.status === 'searching' ? 'wikipedia' : null,
+              data.status === 'searching_education' ? 'education'
+                : data.status === 'searching_language' ? 'language'
+                  : data.status === 'searching' ? 'wikipedia' : null,
             )
           }
           break
@@ -902,7 +904,8 @@ export default function ChatPage() {
                           <i />
                         </span>
                         <span className="thinking-label">
-                          {searchingKnowledge === 'language'
+                          {searchingKnowledge === 'education' ? knowledgeLabels(settings.language).searchingEducation
+                            : searchingKnowledge === 'language'
                             ? knowledgeLabels(settings.language).searchingRules
                             : searchingKnowledge === 'wikipedia' ? knowledgeLabels(settings.language).searching : t.thinking}
                         </span>

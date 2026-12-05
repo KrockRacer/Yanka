@@ -51,3 +51,21 @@ test('rules show a real paragraph and official card in every interface language'
     assert.ok(!text.includes('CC BY-SA'))
   }
 })
+
+test('school materials identify source type and distinguish printed and PDF pages', () => {
+  const source = {
+    kind: 'textbook', title: 'Беларуская мова', subject: 'belarusian_language', grade: 7,
+    printed_page: 13, pdf_page: 15, paragraph: 2, year: 2020, author: 'Аўтар',
+    url: 'https://edu.example.test/metadata',
+  }
+  const appendix = knowledgeAppendix({
+    knowledge_status: 'found', knowledge_source: 'education',
+    sources: [source, { ...source, url: 'https://adu.by/ru/' }],
+  }, 'be')
+  assert.ok(appendix.includes('Падручнік'))
+  assert.ok(appendix.includes('7 клас'))
+  assert.ok(appendix.includes('старонка 13'))
+  assert.ok(appendix.includes('PDF 15'))
+  assert.ok(appendix.includes('§ 2'))
+  assert.ok(!appendix.includes('example.test'))
+})
