@@ -28,3 +28,26 @@ test('an appended retrieval result stays in the saved message but is excluded fr
     { role: 'assistant', content: 'Адказ' },
   ])
 })
+
+test('rules show a real paragraph and official card in every interface language', () => {
+  const rule = {
+    kind: 'language_rule',
+    paragraph: 15,
+    title: 'Закон № 420-З',
+    rule_title: 'Нескладовае ў і у складовае',
+    revision: '2008-07-23',
+    url: 'https://etalonline.by/document/?regnum=h10800420',
+    revision_url: 'https://libelli.narod.ru/misc/rules.htm',
+  }
+  for (const language of ['be', 'ru', 'en']) {
+    const text = knowledgeAppendix({
+      knowledge_source: 'language_rule',
+      knowledge_status: 'found',
+      sources: [rule, { ...rule, url: 'https://example.test' }],
+    }, language)
+    assert.ok(text.includes('§ 15'))
+    assert.ok(text.includes(rule.url))
+    assert.ok(!text.includes('example.test'))
+    assert.ok(!text.includes('CC BY-SA'))
+  }
+})
