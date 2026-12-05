@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { FirebaseError } from 'firebase/app'
+import { doc, getDoc, setDoc, type DocumentReference } from 'firebase/firestore'
 import { firestore } from '../firebase'
 import {
   applySettingsToDocument,
@@ -31,6 +32,18 @@ const SettingsContext = createContext<SettingsContextValue | null>(null)
 function settingsDoc(uid: string) {
   if (!firestore) return null
   return doc(firestore, 'users', uid, 'preferences', 'settings')
+}
+
+async function saveSettingsRemote(reference: DocumentReference, settings: AppSettings) {
+  try {
+    await setDoc(reference, settings, { merge: true })
+  } catch (error) {
+    if (!(error instanceof FirebaseError) || error.code !== 'permission-denied') throw error
+    // Older Firestore rules accept version 2. Keep the answer language in this browser.
+    const legacySettings: Partial<AppSettings> = { ...settings, version: 2 }
+    delete legacySettings.responseLanguage
+    await setDoc(reference, legacySettings, { merge: true })
+  }
 }
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
@@ -70,13 +83,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       .then((snapshot) => {
         if (cancelled || revision.current !== revisionAtRead) return
         if (snapshot.exists()) {
-          const next = normalizeSettings(snapshot.data())
+          const stored = snapshot.data()
+          const next = normalizeSettings({ responseLanguage: settingsRef.current.responseLanguage, ...stored })
           settingsRef.current = next
           setSettings(next)
           return
         }
 
-        return setDoc(reference, settingsRef.current, { merge: true })
+        return saveSettingsRemote(reference, settingsRef.current)
       })
       .catch(() => undefined)
 
@@ -93,7 +107,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setSettings(next)
 
     const reference = user && !user.isAnonymous ? settingsDoc(user.uid) : null
-    if (reference) void setDoc(reference, next).catch(() => undefined)
+    if (reference) void saveSettingsRemote(reference, next).catch(() => undefined)
   }, [user])
 
   const value = useMemo<SettingsContextValue>(
