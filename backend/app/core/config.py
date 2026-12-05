@@ -2,7 +2,7 @@ import logging
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -16,6 +16,14 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     firebase_project_id: str = ""
     firestore_database_id: str | None = None
+    mail_enabled: bool = False
+    mail_public_origin: str = ""
+    mail_action_host: str = ""
+    mail_smtp_host: str = ""
+    mail_smtp_port: int = 587
+    mail_smtp_user: str = ""
+    mail_smtp_password: SecretStr = SecretStr("")
+    mail_from: str = ""
     chat_rate_limit_window_seconds: int = Field(default=60, ge=1)
     cors_allowed_origins: str = "http://localhost:5173"
 

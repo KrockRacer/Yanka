@@ -26,6 +26,7 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc } from 'firebase/firestore'
 import { firebaseAuth, firestore, isFirebaseConfigured } from '../firebase'
+import { loadSettings } from '../lib/settings'
 
 export class FirebaseNotConfiguredError extends Error {
   code = 'auth/firebase-missing'
@@ -67,6 +68,29 @@ function createAuthError(code: string) {
   const error = new Error(code) as Error & { code: string }
   error.code = code
   return error
+}
+
+const CUSTOM_AUTH_MAIL = import.meta.env.VITE_CUSTOM_AUTH_MAIL === 'true'
+
+async function requestCustomMail(action: 'verify' | 'reset', payload: object, token?: string) {
+  const response = await fetch(`/api/v1/mail/${action}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ ...payload, locale: loadSettings().language }),
+  })
+  if (!response.ok) throw createAuthError('auth/mail-unavailable')
+}
+
+async function requestVerification(user: User) {
+  if (CUSTOM_AUTH_MAIL) {
+    await requestCustomMail('verify', {}, await user.getIdToken())
+  } else {
+    getAuthInstance().languageCode = loadSettings().language
+    await sendEmailVerification(user)
+  }
 }
 
 function syncProfile(user: User) {
@@ -122,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncProfile(result.user)
     }
 
-    void sendEmailVerification(result.user).catch(() => undefined)
+    void requestVerification(result.user).catch(() => undefined)
   }, [])
 
   const signInWithGoogle = useCallback(async () => {
@@ -140,7 +164,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetPassword = useCallback(async (email: string) => {
     const auth = getAuthInstance()
-    await sendPasswordResetEmail(auth, email.trim())
+    if (CUSTOM_AUTH_MAIL) {
+      await requestCustomMail('reset', { email: email.trim() })
+    } else {
+      auth.languageCode = loadSettings().language
+      try {
+        await sendPasswordResetEmail(auth, email.trim())
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+        if (code !== 'auth/user-not-found' && code !== 'auth/user-disabled') throw error
+      }
+    }
   }, [])
 
   const signOutUser = useCallback(async () => {
@@ -162,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sendVerificationEmail = useCallback(async () => {
     const auth = getAuthInstance()
     if (!auth.currentUser) throw new FirebaseNotConfiguredError()
-    await sendEmailVerification(auth.currentUser)
+    await requestVerification(auth.currentUser)
   }, [])
 
   const refreshUser = useCallback(async () => {
