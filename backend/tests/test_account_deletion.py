@@ -1,0 +1,58 @@
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from app.api.routes import account
+from fastapi import HTTPException
+
+
+@pytest.mark.parametrize(("provider", "age"), [("anonymous", 0), ("password", 400)])
+def test_delete_requires_recent_registered_login(monkeypatch, provider, age):
+    claims = {
+        "uid": "account-uid",
+        "auth_time": int(time.time()) - age,
+        "firebase": {"sign_in_provider": provider},
+    }
+    monkeypatch.setattr(account, "firebase_app", Mock())
+    monkeypatch.setattr(account.auth, "verify_id_token", Mock(return_value=claims))
+
+    with pytest.raises(HTTPException) as error:
+        account.verify_delete_token("verified-token")
+
+    assert error.value.status_code == 403
+
+
+def test_retry_preserves_auth_until_firestore_cleanup_succeeds(monkeypatch):
+    database = Mock()
+    marker = Mock()
+    database.collection.return_value.document.return_value = marker
+    app = Mock()
+    monkeypatch.setattr(account, "firebase_app", lambda: app)
+    monkeypatch.setattr(account.firestore, "client", Mock(return_value=database))
+    verify = Mock()
+    delete_user = Mock()
+    monkeypatch.setattr(account.auth, "verify_id_token", verify)
+    monkeypatch.setattr(account.auth, "delete_user", delete_user)
+    marker.get.side_effect = [
+        SimpleNamespace(exists=False),
+        SimpleNamespace(exists=True, get=lambda _field: False),
+        SimpleNamespace(exists=True, get=lambda _field: True),
+    ]
+
+    def fail_cleanup(_reference, *, bulk_writer):
+        on_error = bulk_writer.on_write_error.call_args.args[0]
+        assert not on_error(SimpleNamespace(attempts=3), bulk_writer)
+
+    database.recursive_delete.side_effect = fail_cleanup
+    with pytest.raises(RuntimeError, match="Firestore deletion did not finish"):
+        account.delete_account_data("verified-token", "account-uid")
+    delete_user.assert_not_called()
+    marker.create.assert_called_once_with({"completed": False})
+
+    database.recursive_delete.side_effect = None
+    account.delete_account_data("verified-token", "account-uid")
+    account.delete_account_data("verified-token", "account-uid")
+    verify.assert_called_once_with("verified-token", app=app, check_revoked=True)
+    delete_user.assert_called_once_with("account-uid", app=app)
+    marker.update.assert_called_once_with({"completed": True})

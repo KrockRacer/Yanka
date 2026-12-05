@@ -11,7 +11,6 @@ import {
   EmailAuthProvider,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
-  deleteUser,
   onAuthStateChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -27,7 +26,6 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc } from 'firebase/firestore'
 import { firebaseAuth, firestore, isFirebaseConfigured } from '../firebase'
-import { deleteUserData } from '../lib/account'
 
 export class FirebaseNotConfiguredError extends Error {
   code = 'auth/firebase-missing'
@@ -214,24 +212,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw createAuthError('auth/user-mismatch')
     }
 
-    try {
-      await deleteUserData(currentUser.uid)
-    } catch (reason) {
-      throw Object.assign(new Error('Account data cleanup is incomplete', { cause: reason }), {
-        code: 'auth/account-cleanup-incomplete',
-      })
-    }
+    const token = await currentUser.getIdToken(true)
+    const request = () => fetch('/api/v1/account', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    let response = await request().catch(() => undefined)
+    if (!response || response.status >= 500) response = await request().catch(() => undefined)
+    if (response?.status === 403) throw createAuthError('auth/requires-recent-login')
+    if (response?.status !== 204) throw createAuthError('auth/account-cleanup-incomplete')
 
     setAccountDeleted(true)
-    try {
-      await deleteUser(currentUser)
-    } catch (reason) {
-      setAccountDeleted(false)
-      throw Object.assign(new Error('Account deletion is incomplete', { cause: reason }), {
-        code: 'auth/account-cleanup-incomplete',
-      })
-    }
-
+    if (auth.currentUser?.uid === currentUser.uid) await signOut(auth)
     setUser(null)
     setDisplayName('')
     setEmailVerified(false)
