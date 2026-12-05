@@ -112,7 +112,10 @@ ruff check .
 Для отдельного тестового экземпляра FastAPI на порту 18000 задайте
 `FIREBASE_PROJECT_ID=demo-yanka`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`,
 `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`, тестовые `RATE_LIMIT_SALT`,
-`GUEST_DB_PATH` и `GEMINI_MODEL`. В каталоге `frontend` выполните
+`GUEST_DB_PATH` и `GEMINI_MODEL`. Запустите временный API с тестовой моделью
+командой `uvicorn emulator_app:app --app-dir backend/tests --host 127.0.0.1 --port 18000`
+из отдельного рабочего каталога без production `.env`.
+В каталоге `frontend` выполните
 `npm run test:firebase`. Экземпляр API с эмуляторами должен слушать только
 локальный интерфейс.
 

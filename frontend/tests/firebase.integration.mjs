@@ -9,7 +9,7 @@ import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'fir
 
 const projectId = 'demo-yanka'
 const admin = 'http://127.0.0.1:8080/v1/projects/demo-yanka/databases/(default)/documents'
-const backend = 'http://127.0.0.1:18000/api/v1/account'
+const backend = 'http://127.0.0.1:18000/api/v1'
 
 function client(name) {
   const app = initializeApp({ projectId, apiKey: 'demo-api-key' }, name)
@@ -62,10 +62,24 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
   )
 
   const token = await user.getIdToken()
-  const remove = () => fetch(backend, {
+  const stream = await fetch(`${backend}/chat/stream`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Test request', history: [] }),
+  })
+  assert.equal(stream.status, 200)
+  assert.match(stream.headers.get('content-type'), /text\/event-stream/)
+  const events = (await stream.text()).trim().split('\n\n')
+  assert.deepEqual(events.map((event) => event.split('\n')[0]), [
+    'event: status', 'event: token', 'event: token', 'event: done',
+  ])
+  assert.match(events[1], /Test /)
+  assert.match(events[2], /answer/)
+
+  const remove = () => fetch(`${backend}/account`, {
     method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
   })
-  assert.equal((await fetch(backend, { method: 'DELETE' })).status, 401)
+  assert.equal((await fetch(`${backend}/account`, { method: 'DELETE' })).status, 401)
   const first = await remove()
   assert.equal(first.status, 204, await first.text())
   assert.equal((await remove()).status, 204)
