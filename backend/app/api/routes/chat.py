@@ -3,6 +3,7 @@ import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -13,6 +14,9 @@ from starlette.background import BackgroundTask
 from app.core.auth import ChatAccess, authorize_chat, get_limit_store
 from app.core.config import settings
 from app.core.limits import LimitExceeded
+from app.knowledge.models import Citation
+from app.knowledge.retrieval import KnowledgeResult, SearchStatus
+from app.knowledge.service import knowledge_engine, plan_for_chat
 from app.providers.errors import (
     DAILY_CAPACITY_REACHED,
     LLM_TIMEOUT,
@@ -26,6 +30,7 @@ from app.providers.llm import build_llm
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+MAX_HISTORY_CHARS = 16_000
 
 
 class ChatMessage(BaseModel):
@@ -40,14 +45,22 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+    knowledge_status: SearchStatus | None = None
+    sources: list[Citation] | None = None
 
 
 def prepare_history(request: ChatRequest) -> list[dict[str, str]]:
-    return [
-        {"role": item.role, "content": item.content.strip()}
-        for item in request.history
-        if item.content.strip()
-    ]
+    history = []
+    remaining = MAX_HISTORY_CHARS
+    for item in reversed(request.history):
+        content = item.content.strip()
+        if not content:
+            continue
+        if len(content) > remaining:
+            break
+        history.append({"role": item.role, "content": content})
+        remaining -= len(content)
+    return history[::-1]
 
 
 def sse_event(event: str, data: dict[str, object]) -> str:
@@ -134,7 +147,7 @@ class _StreamGuard:
         await _release_access(self.access, refund=self.refund_allowed)
 
 
-@router.post("", response_model=ChatResponse)
+@router.post("", response_model=ChatResponse, response_model_exclude_none=True)
 async def chat(
     request: ChatRequest,
     access: Annotated[ChatAccess | None, Depends(authorize_chat)],
@@ -161,11 +174,13 @@ async def chat(
 
         _attach_provider_call_hook(llm, access)
         history = prepare_history(request)
+        plan = plan_for_chat(message)
+        knowledge = await knowledge_engine().lookup(plan) if plan.queries else KnowledgeResult()
         parts: list[str] = []
 
         try:
             async with asyncio.timeout(settings.llm_timeout_seconds):
-                async for chunk in llm.stream(message, history):
+                async for chunk in llm.stream(knowledge.model_input(message, plan), history):
                     received_token = True
                     parts.append(chunk)
         except LLMError as exc:
@@ -185,6 +200,10 @@ async def chat(
             return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
 
         answered = True
+        if knowledge.status != "skipped":
+            return ChatResponse(
+                answer=answer, knowledge_status=knowledge.status, sources=list(knowledge.sources()),
+            )
         return ChatResponse(answer=answer)
     finally:
         await _release_access(access, refund=refund_allowed and not answered)
@@ -225,13 +244,16 @@ async def chat_stream(
         }
 
     async def generate() -> AsyncIterator[str]:
-        yield sse_event("status", {"status": "thinking", **usage_fields()})
-
-        queue: asyncio.Queue[tuple[str, str | LLMError]] = asyncio.Queue()
+        queue: asyncio.Queue[tuple[str, str | LLMError | KnowledgeResult]] = asyncio.Queue(16)
 
         async def pump() -> None:
             try:
-                async for chunk in llm.stream(message, history):
+                plan = plan_for_chat(message)
+                if plan.queries:
+                    await queue.put(("status", "searching"))
+                knowledge = await knowledge_engine().lookup(plan) if plan.queries else KnowledgeResult()
+                await queue.put(("status", "thinking"))
+                async for chunk in llm.stream(knowledge.model_input(message, plan), history):
                     await queue.put(("token", chunk))
             except LLMError as exc:
                 await queue.put(("error", exc))
@@ -239,7 +261,7 @@ async def chat_stream(
                 logger.error("unexpected llm stream failure")
                 await queue.put(("error", LLMError(LLM_UNAVAILABLE)))
             else:
-                await queue.put(("done", ""))
+                await queue.put(("done", knowledge))
 
         task = asyncio.create_task(pump())
         first_token = True
@@ -258,7 +280,9 @@ async def chat_stream(
                         yield sse_event("ping", {"status": "ping"})
                         continue
 
-                    if kind == "token":
+                    if kind == "status":
+                        yield sse_event("status", {"status": payload, **usage_fields()})
+                    elif kind == "token":
                         first_token = False
                         guard.mark_answered()
                         yield sse_event("token", {"text": payload})
@@ -277,9 +301,16 @@ async def chat_stream(
                         guard.mark_server_error()
                         return
                     else:
+                        assert isinstance(payload, KnowledgeResult)
+                        sources: dict[str, object] = {}
+                        if payload.status != "skipped":
+                            sources = {
+                                "knowledge_status": payload.status,
+                                "sources": [asdict(source) for source in payload.sources()],
+                            }
                         yield sse_event(
                             "done",
-                            {"status": "ok", **usage_fields()},
+                            {"status": "ok", **usage_fields(), **sources},
                         )
                         return
         except TimeoutError:
