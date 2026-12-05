@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ModalDialog from './ModalDialog'
 import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
@@ -29,13 +30,17 @@ export default function GuestMigrationDialog() {
   }
 
   return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="migration-title">
+    <ModalDialog
+      labelledBy="migration-title"
+      describedBy="migration-description"
+      onDismiss={dismissMigration}
+      busy={migrationRunning}
+    >
         <h2 id="migration-title">{text.migrationTitle}</h2>
-        <p>{text.migrationText}</p>
+        <p id="migration-description">{text.migrationText}</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="button-secondary" onClick={dismissMigration}>
+          <button type="button" className="button-secondary" onClick={dismissMigration} disabled={migrationRunning}>
             {text.migrationDecline}
           </button>
           <button
@@ -47,7 +52,6 @@ export default function GuestMigrationDialog() {
             {migrationRunning ? text.migrationRunning : text.migrationAccept}
           </button>
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   )
 }

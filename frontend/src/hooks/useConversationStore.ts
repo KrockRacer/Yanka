@@ -6,11 +6,10 @@ import type { ConversationStore } from '../lib/conversations/types'
 
 export function useConversationStore(): ConversationStore {
   const { user } = useAuth()
+  const uid = user && !user.isAnonymous ? user.uid : undefined
 
   return useMemo(
-    () => (user && !user.isAnonymous
-      ? createFirestoreConversationStore(user.uid)
-      : localConversationStore),
-    [user],
+    () => uid ? createFirestoreConversationStore(uid) : localConversationStore,
+    [uid],
   )
 }

@@ -93,6 +93,7 @@ export type PageText = {
   profileLogout: string
   profileDeleteAccount: string
   profileDeleteWarning: string
+  profileDeleteIncomplete: string
   profileDeletePassword: string
   profileDeleteGoogle: string
   profileDeleteConfirm: string
@@ -130,7 +131,7 @@ export type PageText = {
   historyEmpty: string
   historyOpen: string
   historyDelete: string
-  historyMessages: string
+  historyMessages: Record<'one' | 'few' | 'many' | 'other', string>
   historyLoginCta: string
   historyNewChat: string
   historyConfirmDelete: string
@@ -291,6 +292,7 @@ export const pageTranslations: Record<Language, PageText> = {
     profileLogout: 'Выйсці з акаўнта',
     profileDeleteAccount: 'Выдаліць акаўнт',
     profileDeleteWarning: 'Гэта дзеянне нельга адмяніць. Будуць выдалены акаўнт і ўсе захаваныя дыялогі.',
+    profileDeleteIncomplete: 'Выдаленне не завершана. Частка даных ужо магла быць выдалена. Паспрабуйце яшчэ раз.',
     profileDeletePassword: 'Пароль для пацверджання',
     profileDeleteGoogle: 'Для выдалення акаўнта трэба пацвердзіць уваход праз Google.',
     profileDeleteConfirm: 'Выдаліць назаўсёды',
@@ -328,7 +330,7 @@ export const pageTranslations: Record<Language, PageText> = {
     historyEmpty: 'Тут пакуль няма дыялогаў.',
     historyOpen: 'Адкрыць',
     historyDelete: 'Выдаліць',
-    historyMessages: 'паведамленняў',
+    historyMessages: { one: 'паведамленне', few: 'паведамленні', many: 'паведамленняў', other: 'паведамлення' },
     historyLoginCta: 'Увайсці',
     historyNewChat: 'Пачаць новы чат',
     historyConfirmDelete: 'Выдаліць гэты дыялог?',
@@ -487,6 +489,7 @@ export const pageTranslations: Record<Language, PageText> = {
     profileLogout: 'Выйти из аккаунта',
     profileDeleteAccount: 'Удалить аккаунт',
     profileDeleteWarning: 'Это действие нельзя отменить. Будут удалены аккаунт и все сохранённые диалоги.',
+    profileDeleteIncomplete: 'Удаление не завершилось. Часть данных уже могла быть удалена. Попробуйте ещё раз.',
     profileDeletePassword: 'Пароль для подтверждения',
     profileDeleteGoogle: 'Для удаления аккаунта нужно подтвердить вход через Google.',
     profileDeleteConfirm: 'Удалить навсегда',
@@ -524,7 +527,7 @@ export const pageTranslations: Record<Language, PageText> = {
     historyEmpty: 'Здесь пока нет диалогов.',
     historyOpen: 'Открыть',
     historyDelete: 'Удалить',
-    historyMessages: 'сообщений',
+    historyMessages: { one: 'сообщение', few: 'сообщения', many: 'сообщений', other: 'сообщения' },
     historyLoginCta: 'Войти',
     historyNewChat: 'Начать новый чат',
     historyConfirmDelete: 'Удалить этот диалог?',
@@ -683,6 +686,7 @@ export const pageTranslations: Record<Language, PageText> = {
     profileLogout: 'Sign out',
     profileDeleteAccount: 'Delete account',
     profileDeleteWarning: 'This cannot be undone. The account and all saved conversations will be deleted.',
+    profileDeleteIncomplete: 'Deletion did not finish. Some data may already have been deleted. Please try again.',
     profileDeletePassword: 'Password confirmation',
     profileDeleteGoogle: 'Confirm your Google sign-in to delete the account.',
     profileDeleteConfirm: 'Delete permanently',
@@ -720,7 +724,7 @@ export const pageTranslations: Record<Language, PageText> = {
     historyEmpty: 'No conversations yet.',
     historyOpen: 'Open',
     historyDelete: 'Delete',
-    historyMessages: 'messages',
+    historyMessages: { one: 'message', few: 'messages', many: 'messages', other: 'messages' },
     historyLoginCta: 'Sign in',
     historyNewChat: 'Start a new chat',
     historyConfirmDelete: 'Delete this conversation?',

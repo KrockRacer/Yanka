@@ -185,7 +185,7 @@ export function SettingsProfile() {
   const totals = useMemo(
     () => ({
       chats: conversations.length,
-      messages: conversations.reduce((sum, conversation) => sum + conversation.messages.length, 0),
+      messages: conversations.reduce((sum, conversation) => sum + conversation.messageCount, 0),
     }),
     [conversations],
   )

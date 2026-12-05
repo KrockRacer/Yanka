@@ -210,14 +210,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw createAuthError('auth/operation-not-allowed')
     }
 
-    await deleteUserData(currentUser.uid)
+    if (auth.currentUser?.uid !== currentUser.uid) {
+      throw createAuthError('auth/user-mismatch')
+    }
+
+    try {
+      await deleteUserData(currentUser.uid)
+    } catch (reason) {
+      throw Object.assign(new Error('Account data cleanup is incomplete', { cause: reason }), {
+        code: 'auth/account-cleanup-incomplete',
+      })
+    }
 
     setAccountDeleted(true)
     try {
       await deleteUser(currentUser)
     } catch (reason) {
       setAccountDeleted(false)
-      throw reason
+      throw Object.assign(new Error('Account deletion is incomplete', { cause: reason }), {
+        code: 'auth/account-cleanup-incomplete',
+      })
     }
 
     setUser(null)

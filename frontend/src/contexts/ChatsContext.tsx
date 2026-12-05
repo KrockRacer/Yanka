@@ -15,10 +15,10 @@ import {
   hasLocalConversations,
   readLocalConversations,
 } from '../lib/conversations/localStore'
-import type { Conversation } from '../lib/types'
+import { toSummary, type Conversation, type ConversationSummary } from '../lib/types'
 
 type ChatsContextValue = {
-  conversations: Conversation[]
+  conversations: ConversationSummary[]
   loading: boolean
   error: boolean
   refresh: () => Promise<void>
@@ -53,29 +53,32 @@ function setMigrationFlag(uid: string): void {
   }
 }
 
-function sortConversations(conversations: Conversation[]): Conversation[] {
+function sortConversations(conversations: ConversationSummary[]): ConversationSummary[] {
   return [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export function ChatsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const store = useConversationStore()
-  const [conversations, setConversations] = useState<Conversation[]>([])
+  return <StoreChatsProvider key={user?.isAnonymous !== false ? 'guest' : user.uid} store={store}>{children}</StoreChatsProvider>
+}
+
+function StoreChatsProvider({ children, store }: {
+  children: ReactNode
+  store: ReturnType<typeof useConversationStore>
+}) {
+  const { user } = useAuth()
+  const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [migrationRunning, setMigrationRunning] = useState(false)
   const [migrationDismissedUid, setMigrationDismissedUid] = useState<string | null>(null)
   const requestRef = useRef(0)
-  const conversationsRef = useRef(conversations)
   const signedInUser = user && !user.isAnonymous ? user : null
   const migrationAvailable = Boolean(signedInUser) &&
     migrationDismissedUid !== signedInUser?.uid &&
     !hasMigrationFlag(signedInUser!.uid) &&
     hasLocalConversations()
-
-  useEffect(() => {
-    conversationsRef.current = conversations
-  }, [conversations])
 
   const refresh = useCallback(async () => {
     const requestId = ++requestRef.current
@@ -96,33 +99,18 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
   }, [store])
 
   useEffect(() => {
-    const requestId = ++requestRef.current
-    let cancelled = false
-
-    void (async () => {
-      try {
-        const items = await store.list()
-        if (cancelled || requestRef.current !== requestId) return
-        setConversations(sortConversations(items))
-        setError(false)
-      } catch {
-        if (cancelled || requestRef.current !== requestId) return
-        setConversations([])
-        setError(true)
-      } finally {
-        if (!cancelled && requestRef.current === requestId) setLoading(false)
-      }
-    })()
+    let active = true
+    queueMicrotask(() => {
+      if (active) void refresh()
+    })
 
     return () => {
-      cancelled = true
+      active = false
+      requestRef.current += 1
     }
-  }, [store])
+  }, [refresh])
 
   const getConversation = useCallback(async (id: string) => {
-    const existing = conversationsRef.current.find((conversation) => conversation.id === id)
-    if (existing) return existing
-
     try {
       return await store.get(id)
     } catch {
@@ -134,7 +122,7 @@ export function ChatsProvider({ children }: { children: ReactNode }) {
     await store.save(conversation)
     setConversations((current) =>
       sortConversations([
-        conversation,
+        toSummary(conversation),
         ...current.filter((item) => item.id !== conversation.id),
       ]),
     )

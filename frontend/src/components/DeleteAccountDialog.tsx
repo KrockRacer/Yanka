@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import ModalDialog from './ModalDialog'
 import { useAuth } from '../contexts/AuthContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getAuthErrorMessage } from '../lib/authErrors'
@@ -20,23 +21,9 @@ export default function DeleteAccountDialog({
   const { user, deleteAccount } = useAuth()
   const { settings } = useSettings()
   const text = getPageText(settings.language)
-  const passwordRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (passwordUser) passwordRef.current?.focus()
-  }, [passwordUser])
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !submitting) onClose()
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, submitting])
 
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -59,21 +46,14 @@ export default function DeleteAccountDialog({
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={() => {
-        if (!submitting) onClose()
-      }}
+    <ModalDialog
+      cardClassName="profile-delete-modal"
+      labelledBy="delete-account-title"
+      describedBy="delete-account-description"
+      onDismiss={onClose}
+      busy={submitting}
+      dismissOnBackdrop
     >
-      <div
-        className="modal-card profile-delete-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-account-title"
-        aria-describedby="delete-account-description"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
         <h2 id="delete-account-title">{text.profileDeleteAccount}</h2>
         <p id="delete-account-description">{text.profileDeleteWarning}</p>
 
@@ -84,7 +64,7 @@ export default function DeleteAccountDialog({
             <label className="auth-field" htmlFor="delete-account-password">
               <span>{text.profileDeletePassword}</span>
               <input
-                ref={passwordRef}
+                autoFocus
                 id="delete-account-password"
                 type="password"
                 value={password}
@@ -117,7 +97,6 @@ export default function DeleteAccountDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </ModalDialog>
   )
 }

@@ -9,6 +9,7 @@ import { useSettings } from '../contexts/SettingsContext'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
+import { buildChatHistory, MAX_MESSAGE_CHARS } from '../lib/chatHistory'
 import { generateId } from '../lib/ids'
 import {
   getServerErrorInfo,
@@ -408,8 +409,7 @@ export default function ChatPage() {
     })
   }
 
-  const jumpLabel =
-    settings.language === 'ru' ? 'Вниз' : settings.language === 'en' ? 'Scroll to bottom' : 'Уніз'
+  const jumpLabel = t.scrollToBottom
 
   async function requestAnswer(snapshot: ChatRequestSnapshot, animateNewMessages: boolean) {
     const { text, previousMessages, baseChat } = snapshot
@@ -563,7 +563,7 @@ export default function ChatPage() {
         signal: controller.signal,
         body: JSON.stringify({
           message: text,
-          history: previousMessages.map(({ role, content }) => ({ role, content })),
+          history: buildChatHistory(previousMessages),
         }),
       })
 
@@ -743,7 +743,7 @@ export default function ChatPage() {
     if (!text || loading || !chat || notFound || guestLimitBlocked) return
     stickRef.current = true
 
-    const previousMessages = chat.messages.slice(-20)
+    const previousMessages = chat.messages
     const firstUserMessage = chat.messages.find((message) => message.role === 'user')
     const title = firstUserMessage
       ? chat.title
@@ -979,7 +979,7 @@ export default function ChatPage() {
             }}
             placeholder={t.placeholder}
             rows={1}
-            maxLength={4000}
+            maxLength={MAX_MESSAGE_CHARS}
             readOnly={loading || guestLimitBlocked}
           />
 

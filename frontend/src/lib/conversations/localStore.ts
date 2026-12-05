@@ -1,4 +1,4 @@
-import type { Conversation } from '../types'
+import { toSummary, type Conversation } from '../types'
 import {
   normalizeConversation,
   type ConversationStore,
@@ -52,7 +52,7 @@ export function clearLocalConversations(): void {
 
 export const localConversationStore: ConversationStore = {
   async list() {
-    return readLocalConversations()
+    return readLocalConversations().map(toSummary)
   },
 
   async get(id) {

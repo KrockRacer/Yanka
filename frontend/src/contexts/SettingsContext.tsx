@@ -40,11 +40,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
   )
   const settingsRef = useRef(settings)
-  const writeTimer = useRef<number | null>(null)
-
-  useEffect(() => {
-    settingsRef.current = settings
-  }, [settings])
+  const revision = useRef(0)
 
   const effectiveDark =
     settings.theme === 'dark' || (settings.theme === 'system' && systemPrefersDark)
@@ -66,14 +62,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     if (!user || user.isAnonymous || !firestore) return undefined
 
     let cancelled = false
+    const revisionAtRead = revision.current
     const reference = settingsDoc(user.uid)
     if (!reference) return undefined
 
     void getDoc(reference)
       .then((snapshot) => {
-        if (cancelled) return
+        if (cancelled || revision.current !== revisionAtRead) return
         if (snapshot.exists()) {
-          setSettings(normalizeSettings(snapshot.data()))
+          const next = normalizeSettings(snapshot.data())
+          settingsRef.current = next
+          setSettings(next)
           return
         }
 
@@ -86,27 +85,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, [user])
 
-  useEffect(() => () => {
-    if (writeTimer.current !== null) window.clearTimeout(writeTimer.current)
-  }, [])
-
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((current) => {
-      const next = { ...current, ...patch }
-      saveSettingsLocal(next)
+    const next = { ...settingsRef.current, ...patch }
+    revision.current += 1
+    settingsRef.current = next
+    saveSettingsLocal(next)
+    setSettings(next)
 
-      if (user && !user.isAnonymous) {
-        const reference = settingsDoc(user.uid)
-        if (reference) {
-          if (writeTimer.current !== null) window.clearTimeout(writeTimer.current)
-          writeTimer.current = window.setTimeout(() => {
-            void setDoc(reference, next, { merge: true }).catch(() => undefined)
-          }, 500)
-        }
-      }
-
-      return next
-    })
+    const reference = user && !user.isAnonymous ? settingsDoc(user.uid) : null
+    if (reference) void setDoc(reference, next).catch(() => undefined)
   }, [user])
 
   const value = useMemo<SettingsContextValue>(

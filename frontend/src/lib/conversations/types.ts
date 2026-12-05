@@ -1,12 +1,15 @@
 import { generateId } from '../ids'
-import type { Conversation, Message } from '../types'
+import type { Conversation, ConversationSummary, Message } from '../types'
 
 export type ConversationStore = {
-  list: () => Promise<Conversation[]>
+  /** Chat list for the sidebar and history, newest first, without message bodies. */
+  list: () => Promise<ConversationSummary[]>
   get: (id: string) => Promise<Conversation | null>
   save: (conversation: Conversation) => Promise<void>
   remove: (id: string) => Promise<void>
 }
+
+const DEFAULT_TITLES = ['Новы чат', 'Новый чат', 'New chat']
 
 export function normalizeMessages(value: unknown): Message[] {
   if (!Array.isArray(value)) return []
@@ -41,21 +44,36 @@ export function normalizeTimestamp(value: unknown, fallback: number): number {
   return fallback
 }
 
-export function normalizeConversation(id: string, value: unknown): Conversation | null {
+function normalizeTitle(value: unknown): string {
+  const title = typeof value === 'string' ? value : ''
+  return DEFAULT_TITLES.includes(title) ? '' : title
+}
+
+/**
+ * Chat metadata from a stored document. Understands both the current layout
+ * (`messageCount`) and the legacy one with an inline `messages` array.
+ */
+export function normalizeSummary(id: string, value: unknown): ConversationSummary | null {
   if (!value || typeof value !== 'object') return null
 
-  const messages = normalizeMessages('messages' in value ? value.messages : [])
-  const now = Date.now()
-  const updatedAt = normalizeTimestamp('updatedAt' in value ? value.updatedAt : undefined, now)
-  const createdAt = normalizeTimestamp('createdAt' in value ? value.createdAt : undefined, updatedAt)
-  const rawTitle = 'title' in value && typeof value.title === 'string' ? value.title : ''
-  const title = ['Новы чат', 'Новый чат', 'New chat'].includes(rawTitle) ? '' : rawTitle
+  const record = value as Record<string, unknown>
+  const updatedAt = normalizeTimestamp(record.updatedAt, Date.now())
+  const createdAt = normalizeTimestamp(record.createdAt, updatedAt)
+  const messageCount = Array.isArray(record.messages)
+    ? normalizeMessages(record.messages).length
+    : typeof record.messageCount === 'number' && Number.isFinite(record.messageCount)
+      ? Math.max(0, Math.floor(record.messageCount))
+      : 0
 
-  return {
-    id,
-    title,
-    messages,
-    createdAt,
-    updatedAt,
-  }
+  return { id, title: normalizeTitle(record.title), createdAt, updatedAt, messageCount }
+}
+
+export function normalizeConversation(id: string, value: unknown): Conversation | null {
+  const summary = normalizeSummary(id, value)
+  if (!summary || !value || typeof value !== 'object') return null
+
+  const { title, createdAt, updatedAt } = summary
+  const messages = normalizeMessages('messages' in value ? value.messages : [])
+
+  return { id, title, messages, createdAt, updatedAt }
 }

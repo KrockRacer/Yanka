@@ -2,11 +2,50 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
 
-      match /{document=**} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+    match /users/{uid} {
+      allow get, delete: if owns(uid);
+      allow create, update: if owns(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 256
+        && request.resource.data.email is string && request.resource.data.email.size() <= 320
+        && request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2048
+        && request.resource.data.updatedAt is int;
+
+      match /preferences/settings {
+        allow get, delete: if owns(uid);
+        allow create, update: if owns(uid)
+          && request.resource.data.keys().hasOnly(['version', 'theme', 'textSize', 'animations', 'language', 'customColor', 'accentColor'])
+          && request.resource.data.version == 2
+          && request.resource.data.theme in ['system', 'light', 'dark']
+          && request.resource.data.textSize in ['small', 'medium', 'large']
+          && request.resource.data.animations is bool
+          && request.resource.data.language in ['be', 'ru', 'en']
+          && request.resource.data.customColor.matches('^#[A-Fa-f0-9]{6}$')
+          && request.resource.data.accentColor in ['default', 'blue', 'green', 'yellow', 'pink', 'orange', 'purple', 'red', 'black', 'custom'];
+      }
+
+      match /conversations/{chatId} {
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid)
+          && request.resource.data.keys().hasOnly(['title', 'createdAt', 'updatedAt', 'messageCount', 'schema'])
+          && request.resource.data.schema == 2
+          && request.resource.data.title is string && request.resource.data.title.size() <= 256
+          && request.resource.data.createdAt is int && request.resource.data.updatedAt is int
+          && request.resource.data.messageCount is int && request.resource.data.messageCount >= 0;
+
+        match /messages/{messageId} {
+          allow read, delete: if owns(uid);
+          allow create, update: if owns(uid)
+            && request.resource.data.keys().hasOnly(['role', 'content', 'index'])
+            && request.resource.data.role in ['user', 'assistant']
+            && request.resource.data.content is string && request.resource.data.content.size() <= 131072
+            && request.resource.data.index is int && request.resource.data.index >= 0;
+        }
       }
     }
   }

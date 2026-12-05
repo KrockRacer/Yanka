@@ -13,6 +13,13 @@ export default function HistoryPage() {
   const { conversations, loading, error, refresh, removeConversation } = useChats()
   const { settings } = useSettings()
   const text = getPageText(settings.language)
+  const pluralRules = new Intl.PluralRules(LOCALES[settings.language])
+
+  function formatMessageCount(count: number) {
+    const category = pluralRules.select(count)
+    const form = category === 'zero' || category === 'two' ? 'other' : category
+    return `${count} ${text.historyMessages[form]}`
+  }
 
   async function deleteChat(id: string) {
     if (!window.confirm(text.historyConfirmDelete)) return
@@ -67,7 +74,7 @@ export default function HistoryPage() {
                 <span className="history-card-date">{formatDate(conversation.updatedAt)}</span>
                 <h2>{conversation.title || text.chatNew}</h2>
                 <p>
-                  {conversation.messages.length} {text.historyMessages}
+                  {formatMessageCount(conversation.messageCount)}
                 </p>
               </Link>
               <div className="history-card-actions">

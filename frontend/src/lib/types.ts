@@ -40,3 +40,13 @@ export type ChatErrorState = {
   phase?: 'firstEvent' | 'overall'
   auth?: 'network' | 'rateLimit' | 'other'
 }
+
+/** Chat metadata for lists (sidebar, history) without the message bodies. */
+export type ConversationSummary = Omit<Conversation, 'messages'> & {
+  messageCount: number
+}
+
+export function toSummary(conversation: Conversation): ConversationSummary {
+  const { messages, ...rest } = conversation
+  return { ...rest, messageCount: messages.length }
+}
