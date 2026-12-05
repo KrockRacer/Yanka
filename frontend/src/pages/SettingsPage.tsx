@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  Check,
   MessageSquare,
   Palette,
   ShieldCheck,
@@ -488,6 +489,48 @@ export function SettingsAppearance() {
   )
 }
 
+function LanguageOptions<T extends AppSettings['language']>({
+  id, label, description, options, value, onChange,
+}: {
+  id: string
+  label: string
+  description?: string
+  options: readonly T[]
+  value: T
+  onChange: (language: T) => void
+}) {
+  return (
+    <div className="pref-row">
+      <div className="pref-row-copy">
+        <span className="pref-row-title" id={id}>{label}</span>
+        {description && <p id={`${id}-desc`}>{description}</p>}
+      </div>
+      <div
+        className="pref-language-options"
+        role="radiogroup"
+        aria-labelledby={id}
+        aria-describedby={description ? `${id}-desc` : undefined}
+      >
+        {options.map((language) => (
+          <button
+            key={language}
+            className="pref-language-option"
+            type="button"
+            role="radio"
+            aria-checked={value === language}
+            tabIndex={value === language ? 0 : -1}
+            onClick={() => onChange(language)}
+            onKeyDown={(event) => handleRadioKeyDown(event, options, value, onChange)}
+          >
+            <span lang={language}>{LANGUAGE_LABELS[language]}</span>
+            <Check size={14} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function SettingsChat() {
   const { settings, updateSettings } = useSettings()
   const t = getUiText(settings.language)
@@ -509,53 +552,26 @@ export function SettingsChat() {
         <div className="pref-stack">
           <section className="pref-card" aria-labelledby="pref-chat-title">
             <div className="pref-card-head">
-              <div>
-                <h3 id="pref-chat-title">{t.chatSection}</h3>
-                <p>{t.textSizeDescription}</p>
-              </div>
+              <h3 id="pref-chat-title">{t.chatSection}</h3>
             </div>
 
-            <div className="pref-row">
-              <div className="pref-row-copy">
-                <label className="pref-row-title" htmlFor="pref-language">{t.language}</label>
-                <p id="pref-language-desc">{t.languageDescription}</p>
-              </div>
-              <div className="pref-select-wrap">
-                <select
-                  id="pref-language"
-                  className="pref-select"
-                  value={settings.language}
-                  aria-describedby="pref-language-desc"
-                  onChange={(event) => updateSettings({ language: event.target.value as AppSettings['language'] })}
-                >
-                  {LANGUAGES.map((language) => (
-                    <option key={language} value={language}>{LANGUAGE_LABELS[language]}</option>
-                  ))}
-                </select>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
-              </div>
-            </div>
+            <LanguageOptions
+              id="pref-language"
+              label={t.language}
+              description={t.languageDescription}
+              options={LANGUAGES}
+              value={settings.language}
+              onChange={(language) => updateSettings({ language })}
+            />
+            <LanguageOptions
+              id="pref-response-language"
+              label={t.responseLanguage}
+              options={RESPONSE_LANGUAGES}
+              value={settings.responseLanguage}
+              onChange={(responseLanguage) => updateSettings({ responseLanguage })}
+            />
 
-            <div className="pref-row">
-              <div className="pref-row-copy">
-                <label className="pref-row-title" htmlFor="pref-response-language">{t.responseLanguage}</label>
-              </div>
-              <div className="pref-select-wrap">
-                <select
-                  id="pref-response-language"
-                  className="pref-select"
-                  value={settings.responseLanguage}
-                  onChange={(event) => updateSettings({ responseLanguage: event.target.value === 'ru' ? 'ru' : 'be' })}
-                >
-                  {RESPONSE_LANGUAGES.map((language) => (
-                    <option key={language} value={language}>{LANGUAGE_LABELS[language]}</option>
-                  ))}
-                </select>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
-              </div>
-            </div>
-
-            <div className="pref-row">
+            <div className="pref-row pref-text-size-row">
               <div className="pref-row-copy">
                 <span className="pref-row-title" id="pref-text-size-title">{t.textSize}</span>
                 <p id="pref-text-size-desc">{t.textSizeDescription}</p>
@@ -580,6 +596,13 @@ export function SettingsChat() {
                     </button>
                   )
                 })}
+              </div>
+              <div className="pref-text-sample">
+                <span className="pref-preview-title">{t.preview}</span>
+                <div className="pref-preview-msg is-assistant">
+                  <Zorka />
+                  <span lang={settings.responseLanguage}>{getUiText(settings.responseLanguage).previewAssistant}</span>
+                </div>
               </div>
             </div>
 
