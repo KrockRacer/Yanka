@@ -12,7 +12,7 @@ def make_verifier(
     monkeypatch: pytest.MonkeyPatch,
     claims: dict[str, object],
 ) -> Callable[[], object]:
-    monkeypatch.setattr(auth_module, "firebase_app", lambda: object())
+    monkeypatch.setattr(auth_module, "firebase_token_verifier", lambda: object())
     monkeypatch.setattr(
         auth_module.auth,
         "verify_id_token",

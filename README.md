@@ -32,8 +32,9 @@ uvicorn app.main:app --reload --app-dir backend
 Для работы чата задайте одинаковый Firebase project ID в корневом `.env`
 (`FIREBASE_PROJECT_ID`) и `frontend/.env.local`
 (`VITE_FIREBASE_PROJECT_ID`). В Firebase Console включите Anonymous
-Authentication. Backend проверяет Firebase ID token; для Firebase Admin SDK
-настройте Application Default Credentials через переменную окружения
+Authentication. Backend проверяет Firebase ID token по открытым ключам Google.
+Для административных операций, таких как удаление аккаунта, настройте
+Application Default Credentials через переменную окружения
 `GOOGLE_APPLICATION_CREDENTIALS`, указывающую на файл service account вне Git.
 Не помещайте этот файл или его содержимое в репозиторий.
 

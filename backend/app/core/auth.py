@@ -10,6 +10,8 @@ import firebase_admin
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth, exceptions
+from firebase_admin import credentials as firebase_credentials
+from google.auth.credentials import AnonymousCredentials
 from google.auth.exceptions import DefaultCredentialsError
 
 from app.core.config import settings
@@ -29,6 +31,28 @@ def firebase_app() -> firebase_admin.App:
     except ValueError:
         return firebase_admin.initialize_app(
             options={"projectId": settings.firebase_project_id},
+        )
+
+
+class TokenVerifierCredentials(firebase_credentials.Base):
+    """Firebase public-key verification needs no service account."""
+
+    def get_credential(self) -> AnonymousCredentials:
+        return AnonymousCredentials()
+
+
+@lru_cache
+def firebase_token_verifier() -> firebase_admin.App:
+    if not settings.firebase_project_id:
+        raise RuntimeError("FIREBASE_PROJECT_ID is not configured")
+    name = "yanka-token-verifier"
+    try:
+        return firebase_admin.get_app(name)
+    except ValueError:
+        return firebase_admin.initialize_app(
+            credential=TokenVerifierCredentials(),
+            options={"projectId": settings.firebase_project_id},
+            name=name,
         )
 
 
@@ -65,7 +89,7 @@ def verify_firebase_id_token(
         )
 
     try:
-        claims = auth.verify_id_token(credentials.credentials, app=firebase_app())
+        claims = auth.verify_id_token(credentials.credentials, app=firebase_token_verifier())
     except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
