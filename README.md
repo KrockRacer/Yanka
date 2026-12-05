@@ -106,6 +106,16 @@ pytest
 ruff check .
 ```
 
+Интеграционный тест Firebase запускается только с проектом-эмулятором
+`demo-yanka`. Запустите Auth и Firestore через
+`firebase emulators:start --only auth,firestore --project demo-yanka`.
+Для отдельного тестового экземпляра FastAPI на порту 18000 задайте
+`FIREBASE_PROJECT_ID=demo-yanka`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`,
+`FIRESTORE_EMULATOR_HOST=127.0.0.1:8080`, тестовые `RATE_LIMIT_SALT`,
+`GUEST_DB_PATH` и `GEMINI_MODEL`. В каталоге `frontend` выполните
+`npm run test:firebase`. Экземпляр API с эмуляторами должен слушать только
+локальный интерфейс.
+
 ## LLM: модели и поведение
 
 Модели задаются только в `.env`: `GEMINI_MODEL` — основная, необязательная

@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "node --test",
+    "test:firebase": "node --test tests/firebase.integration.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
