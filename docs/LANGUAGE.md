@@ -130,5 +130,11 @@ GEMINI_MODEL=fixture python scripts/evaluate_language.py --backend backups/langu
 GEMINI_MODEL=fixture python scripts/evaluate_language.py
 ```
 
+Language 1.2 распознаёт короткие вопросы о написании слова и сравнение форм
+с «у/ў». В существующем снимке ищутся целые слова в примерах и исключениях.
+Проверка «траур» находит § 15 без номера параграфа в вопросе. Если вопрос
+ссылается на слово, которое пользователь не прислал, модуль не подставляет
+произвольное правило. Выдержки идут в тот же запрос Gemini.
+
 Контрольные запросы и ожидаемые параграфы лежат в
 [`backend/tests/language_cases.json`](../backend/tests/language_cases.json).

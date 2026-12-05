@@ -67,10 +67,12 @@ FTS5-индекс из зафиксированного снимка. API пом
 [Настройка языкового модуля](LANGUAGE.md)
 
 При `EDUCATION_ENABLED=true` учебные запросы могут получить выдержки из
-локального индекса SQLite FTS5. База открывается для чтения. API сообщает
-статус `searching_education` и возвращает источники типа `education`.
+локального индекса SQLite FTS5. База открывается для чтения. API сохраняет
+независимое поле `education_status` при подстановке Language или Wikipedia.
+В SSE `status: searching_education` несёт `education_status: searching`, а
+полученный результат передаётся при переходе к `thinking` и в `done`.
 Контекст объединяется с выдержками Language в рамках одного запроса к Gemini.
-[Устройство и настройка Education](EDUCATION.md)
+[Контракт статусов и настройка Education](EDUCATION.md)
 
 ## Безопасность
 
