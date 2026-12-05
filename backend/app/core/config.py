@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     knowledge_cache_entries: int = Field(default=128, ge=1, le=512)
     knowledge_cache_seconds: int = Field(default=900, ge=1, le=3600)
     knowledge_timeout_seconds: float = Field(default=7, gt=0, le=12)
+    language_rules_enabled: bool = False
+    language_rules_db_path: str = "data/knowledge/language.sqlite3"
 
     # Gemini API
     gemini_api_key: str = ""

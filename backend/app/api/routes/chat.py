@@ -14,9 +14,10 @@ from starlette.background import BackgroundTask
 from app.core.auth import ChatAccess, authorize_chat, get_limit_store
 from app.core.config import settings
 from app.core.limits import LimitExceeded
+from app.knowledge.language_output import verified_paragraphs
 from app.knowledge.models import Citation
-from app.knowledge.retrieval import KnowledgeResult, SearchStatus
-from app.knowledge.service import knowledge_engine, plan_for_chat
+from app.knowledge.retrieval import KnowledgeResult, SearchPlan, SearchStatus
+from app.knowledge.service import knowledge_engine, language_provider, plan_for_chat
 from app.providers.errors import (
     DAILY_CAPACITY_REACHED,
     LLM_TIMEOUT,
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 MAX_HISTORY_CHARS = 16_000
+DOCUMENT_CLARIFICATION = "Удакладні, калі ласка, з якога дакумента гэты параграф."
 
 
 class ChatMessage(BaseModel):
@@ -46,6 +48,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     knowledge_status: SearchStatus | None = None
+    knowledge_source: Literal["wikipedia", "language_rule"] | None = None
     sources: list[Citation] | None = None
 
 
@@ -66,6 +69,27 @@ def prepare_history(request: ChatRequest) -> list[dict[str, str]]:
 def sse_event(event: str, data: dict[str, object]) -> str:
     payload = json.dumps(data, ensure_ascii=False)
     return f"event: {event}\ndata: {payload}\n\n"
+
+
+def _chat_plan(message: str, history: list[dict[str, str]]) -> SearchPlan:
+    previous = next((item["content"] for item in reversed(history) if item["role"] == "user"), "")
+    return plan_for_chat(message, previous)
+
+async def _lookup_knowledge(plan: SearchPlan) -> KnowledgeResult:
+    if plan.language_query:
+        return await language_provider().lookup(plan.language_query)
+    if plan.queries:
+        return await knowledge_engine().lookup(plan)
+    return KnowledgeResult()
+
+
+def _verified_stream(chunks: AsyncIterator[str], knowledge: KnowledgeResult) -> AsyncIterator[str]:
+    if knowledge.source_kind != "language_rule":
+        return chunks
+    allowed = frozenset(
+        source.paragraph for source in knowledge.sources() if source.paragraph is not None
+    )
+    return verified_paragraphs(chunks, allowed)
 
 
 def _retry_after(exc: LLMError) -> int | None:
@@ -165,6 +189,11 @@ async def chat(
                 detail="Сообщение не должно быть пустым.",
             )
 
+        history = prepare_history(request)
+        plan = _chat_plan(message, history)
+        if plan.clarify_document:
+            return ChatResponse(answer=DOCUMENT_CLARIFICATION)
+
         try:
             llm = build_llm()
         except LLMError as exc:
@@ -173,14 +202,13 @@ async def chat(
             return _error_response(exc)
 
         _attach_provider_call_hook(llm, access)
-        history = prepare_history(request)
-        plan = plan_for_chat(message)
-        knowledge = await knowledge_engine().lookup(plan) if plan.queries else KnowledgeResult()
+        knowledge = await _lookup_knowledge(plan)
         parts: list[str] = []
 
         try:
             async with asyncio.timeout(settings.llm_timeout_seconds):
-                async for chunk in llm.stream(knowledge.model_input(message, plan), history):
+                chunks = llm.stream(knowledge.model_input(message, plan), history)
+                async for chunk in _verified_stream(chunks, knowledge):
                     received_token = True
                     parts.append(chunk)
         except LLMError as exc:
@@ -202,7 +230,8 @@ async def chat(
         answered = True
         if knowledge.status != "skipped":
             return ChatResponse(
-                answer=answer, knowledge_status=knowledge.status, sources=list(knowledge.sources()),
+                answer=answer, knowledge_status=knowledge.status, knowledge_source=knowledge.source_kind,
+                sources=list(knowledge.sources()),
             )
         return ChatResponse(answer=answer)
     finally:
@@ -223,15 +252,17 @@ async def chat_stream(
             detail="Сообщение не должно быть пустым.",
         )
 
+    history = prepare_history(request)
+    plan = _chat_plan(message, history)
     try:
-        llm = build_llm()
+        llm = None if plan.clarify_document else build_llm()
     except LLMError as exc:
         logger.error("llm is not available: %s", exc.reason)
         await _release_access(access, refund=True)
         return _error_response(exc)
 
-    _attach_provider_call_hook(llm, access)
-    history = prepare_history(request)
+    if llm is not None:
+        _attach_provider_call_hook(llm, access)
     guard = _StreamGuard(access)
 
     def usage_fields() -> dict[str, object]:
@@ -244,16 +275,26 @@ async def chat_stream(
         }
 
     async def generate() -> AsyncIterator[str]:
+        if llm is None:
+            try:
+                guard.mark_answered()
+                yield sse_event("token", {"text": DOCUMENT_CLARIFICATION})
+                yield sse_event("done", {"status": "ok", **usage_fields()})
+            finally:
+                await guard.close()
+            return
         queue: asyncio.Queue[tuple[str, str | LLMError | KnowledgeResult]] = asyncio.Queue(16)
 
         async def pump() -> None:
             try:
-                plan = plan_for_chat(message)
-                if plan.queries:
+                if plan.language_query:
+                    await queue.put(("status", "searching_language"))
+                elif plan.queries:
                     await queue.put(("status", "searching"))
-                knowledge = await knowledge_engine().lookup(plan) if plan.queries else KnowledgeResult()
+                knowledge = await _lookup_knowledge(plan)
                 await queue.put(("status", "thinking"))
-                async for chunk in llm.stream(knowledge.model_input(message, plan), history):
+                chunks = llm.stream(knowledge.model_input(message, plan), history)
+                async for chunk in _verified_stream(chunks, knowledge):
                     await queue.put(("token", chunk))
             except LLMError as exc:
                 await queue.put(("error", exc))
@@ -306,6 +347,7 @@ async def chat_stream(
                         if payload.status != "skipped":
                             sources = {
                                 "knowledge_status": payload.status,
+                                "knowledge_source": payload.source_kind,
                                 "sources": [asdict(source) for source in payload.sources()],
                             }
                         yield sse_event(

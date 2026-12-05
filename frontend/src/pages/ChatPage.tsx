@@ -112,7 +112,7 @@ export default function ChatPage() {
   const isFinePointer = useMediaQuery('(pointer: fine)')
   const canSmoothScroll = settings.animations && !prefersReducedMotion
   const t = getUiText(settings.language)
-  const [searchingKnowledge, setSearchingKnowledge] = useState(false)
+  const [searchingKnowledge, setSearchingKnowledge] = useState<'wikipedia' | 'language' | null>(null)
   const pageText = getPageText(settings.language)
 
   const [activeChat, setActiveChat] = useState<Conversation>(createDraftConversation)
@@ -422,7 +422,7 @@ export default function ChatPage() {
     const assistantId = generateId()
 
     stopRequestedRef.current = false
-    setSearchingKnowledge(false)
+    setSearchingKnowledge(null)
     setAnswerAnnouncement('')
     if (animateNewMessages) markNewMessage(assistantId)
 
@@ -517,9 +517,11 @@ export default function ChatPage() {
 
         case 'status':
           applyUsage(data, false)
-          setSearchingKnowledge(
-            Boolean(data && typeof data === 'object' && 'status' in data && data.status === 'searching'),
-          )
+          if (data && typeof data === 'object' && 'status' in data) {
+            setSearchingKnowledge(
+              data.status === 'searching_language' ? 'language' : data.status === 'searching' ? 'wikipedia' : null,
+            )
+          }
           break
 
         case 'done':
@@ -900,7 +902,9 @@ export default function ChatPage() {
                           <i />
                         </span>
                         <span className="thinking-label">
-                          {searchingKnowledge ? knowledgeLabels(settings.language).searching : t.thinking}
+                          {searchingKnowledge === 'language'
+                            ? knowledgeLabels(settings.language).searchingRules
+                            : searchingKnowledge === 'wikipedia' ? knowledgeLabels(settings.language).searching : t.thinking}
                         </span>
                       </span>
                     ) : null}

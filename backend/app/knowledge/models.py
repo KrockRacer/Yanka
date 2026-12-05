@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 
 @dataclass(frozen=True)
@@ -9,6 +9,10 @@ class Citation:
     revision_url: str
     updated_at: str
     license_url: str
+    kind: Literal["wikipedia", "language_rule"] = "wikipedia"
+    paragraph: int | None = None
+    rule_title: str | None = None
+    revision: str | None = None
 
 
 @dataclass(frozen=True)
