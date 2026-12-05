@@ -3,6 +3,28 @@ import test from 'node:test'
 import { buildChatHistory } from '../src/lib/chatHistory.ts'
 import { knowledgeAppendix } from '../src/lib/knowledge.ts'
 
+test('Education outcome is independent of fallback citations and preserves server numbering', () => {
+  const fallback = knowledgeAppendix({
+    education_status: 'no_results', answer_basis: 'retrieved_context',
+    knowledge_status: 'found', knowledge_source: 'wikipedia',
+    sources: [{ ...source, url: 'https://spoof.invalid/' }, source],
+  }, 'be')
+  assert.ok(fallback.includes('Навучальныя матэрыялы не знойдзены.'))
+  assert.ok(fallback.includes('\\[2\\]'))
+  assert.ok(!fallback.includes('\\[1\\]'))
+  assert.ok(!fallback.includes('spoof.invalid'))
+  assert.ok(!fallback.includes('ведаў Gemini'))
+})
+
+test('Education only displays messages for requested outcomes', () => {
+  for (const language of ['be', 'ru', 'en']) {
+    assert.equal(knowledgeAppendix({ education_status: 'not_requested' }, language), '')
+    for (const education_status of ['disabled', 'unavailable', 'no_results']) {
+      assert.ok(knowledgeAppendix({ education_status, answer_basis: 'model_knowledge' }, language).includes('Gemini'))
+    }
+  }
+})
+
 const source = {
   title: 'Францыск Скарына',
   url: 'https://be.wikipedia.org/w/index.php?curid=12',

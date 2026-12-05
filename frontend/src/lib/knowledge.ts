@@ -14,11 +14,13 @@ const labels = {
     rulesEmpty: 'У базе не знойдзены адпаведны параграф.',
     rulesUnavailable: 'База правілаў беларускай мовы цяпер недаступная.',
     original: 'Даступная копія',
-    educationEmpty: 'У школьнай базе няма прыдатных матэрыялаў.',
-    educationUnavailable: 'Школьная база цяпер недаступная.',
+    educationEmpty: 'Навучальныя матэрыялы не знойдзены.',
+    educationDisabled: 'Навучальны пошук выключаны.',
+    educationUnavailable: 'Навучальная база недаступная.',
+    modelKnowledge: 'Адказ на аснове ведаў Gemini. Крыніцы не перадаваліся.',
     subjects: ['Беларуская мова', 'Беларуская літаратура', 'Гісторыя Беларусі'],
     kinds: ['Падручнік', 'Літаратурны твор', 'Праграма', 'Вучэбны матэрыял'],
-    grade: 'клас', page: 'старонка', exercise: 'практыкаванне',
+    grade: 'клас', page: 'старонка', exercise: 'практыкаванне', edition: 'выданне',
   },
   ru: {
     searching: 'Ищу в Белорусской Википедии…',
@@ -32,10 +34,12 @@ const labels = {
     rulesUnavailable: 'База правил белорусского языка сейчас недоступна.',
     original: 'Доступная копия',
     educationEmpty: 'В школьной базе нет подходящих материалов.',
+    educationDisabled: 'Поиск учебных материалов выключен.',
     educationUnavailable: 'Школьная база сейчас недоступна.',
+    modelKnowledge: 'Ответ на основе знаний Gemini. Источники не передавались.',
     subjects: ['Белорусский язык', 'Белорусская литература', 'История Беларуси'],
     kinds: ['Учебник', 'Литературное произведение', 'Программа', 'Учебный материал'],
-    grade: 'класс', page: 'страница', exercise: 'упражнение',
+    grade: 'класс', page: 'страница', exercise: 'упражнение', edition: 'издание',
   },
   en: {
     searching: 'Searching Belarusian Wikipedia…',
@@ -49,10 +53,12 @@ const labels = {
     rulesUnavailable: 'The Belarusian rules database is currently unavailable.',
     original: 'Accessible copy',
     educationEmpty: 'No suitable school materials were found.',
+    educationDisabled: 'Search for school materials is disabled.',
     educationUnavailable: 'The school materials database is currently unavailable.',
+    modelKnowledge: 'Answer based on Gemini’s knowledge. No sources were supplied.',
     subjects: ['Belarusian language', 'Belarusian literature', 'History of Belarus'],
     kinds: ['Textbook', 'Literary work', 'Curriculum', 'Educational resource'],
-    grade: 'grade', page: 'page', exercise: 'exercise',
+    grade: 'grade', page: 'page', exercise: 'exercise', edition: 'edition',
   },
 }
 
@@ -91,13 +97,30 @@ export function knowledgeAppendix(data: unknown, language: Language): string {
   if (!data || typeof data !== 'object') return ''
   const record = data as Record<string, unknown>
   const text = knowledgeLabels(language)
+  const educationStatus = record.education_status
+  const educationMessage = educationStatus === 'disabled' ? text.educationDisabled
+    : educationStatus === 'no_results' ? text.educationEmpty
+      : educationStatus === 'unavailable' ? text.educationUnavailable : ''
+  const citations = sourceAppendix(record, text, !!educationMessage)
+  const basis = record.answer_basis === 'model_knowledge' ? text.modelKnowledge : ''
+  const parts = [educationMessage, citations, basis].filter(Boolean)
+  return parts.length ? SOURCE_SEPARATOR + parts.join('\n\n') : ''
+}
+
+function sourceAppendix(
+  record: Record<string, unknown>,
+  text: ReturnType<typeof knowledgeLabels>,
+  hasEducationMessage: boolean,
+): string {
   const isLanguage = record.knowledge_source === 'language_rule'
   const isEducation = record.knowledge_source === 'education'
   if (record.knowledge_status === 'unavailable') {
-    return SOURCE_SEPARATOR + (isEducation ? text.educationUnavailable : isLanguage ? text.rulesUnavailable : text.unavailable)
+    if (isEducation && hasEducationMessage) return ''
+    return isEducation ? text.educationUnavailable : isLanguage ? text.rulesUnavailable : text.unavailable
   }
   if (record.knowledge_status === 'no_results') {
-    return SOURCE_SEPARATOR + (isEducation ? text.educationEmpty : isLanguage ? text.rulesEmpty : text.empty)
+    if (isEducation && hasEducationMessage) return ''
+    return isEducation ? text.educationEmpty : isLanguage ? text.rulesEmpty : text.empty
   }
   if (record.knowledge_status !== 'found' || !Array.isArray(record.sources)) return ''
 
@@ -107,6 +130,7 @@ export function knowledgeAppendix(data: unknown, language: Language): string {
     const {
       title, url, revision_url, updated_at, license_url, kind, paragraph, rule_title, revision,
     } = fields
+    const id = `\\[${index + 1}\\]`
     const schoolKind = typeof kind === 'string' ? SCHOOL_KINDS.indexOf(kind) : -1
     if (schoolKind >= 0) {
       const link = schoolUrl(url)
@@ -122,7 +146,7 @@ export function knowledgeAppendix(data: unknown, language: Language): string {
       addNumber('grade', '', ` ${text.grade}`)
       const author = meta('author')
       if (author) stamp.push(author)
-      addNumber('year', '')
+      addNumber('year', `${text.edition} `)
       const part = meta('part')
       const chapter = meta('chapter')
       if (part) stamp.push(part)
@@ -131,7 +155,7 @@ export function knowledgeAppendix(data: unknown, language: Language): string {
       addNumber('printed_page', `${text.page} `)
       addNumber('pdf_page', 'PDF ')
       addNumber('exercise', `${text.exercise} `)
-      return [`${index + 1}. [${label}](${link}) · ${stamp.join(' · ')}`]
+      return [`${id} [${label}](${link}) · ${stamp.join(' · ')}`]
     }
     if (kind === 'language_rule') {
       if (
@@ -144,7 +168,7 @@ export function knowledgeAppendix(data: unknown, language: Language): string {
       const documentTitle = markdownLabel(title)
       if (!rule || !documentTitle) return []
       return [
-        `${index + 1}. § ${paragraph}. ${rule} · [${documentTitle}](${OFFICIAL_RULES}) · ` +
+        `${id} § ${paragraph}. ${rule} · [${documentTitle}](${OFFICIAL_RULES}) · ` +
         `${text.revision} ${revision} · [${text.original}](${RULES_COPY})`,
       ]
     }
@@ -156,9 +180,9 @@ export function knowledgeAppendix(data: unknown, language: Language): string {
     ) return []
     const safeTitle = markdownLabel(title)
     if (!safeTitle) return []
-    return [`${index + 1}. [${safeTitle}](${url}) · [${text.revision} ${updated_at.slice(0, 10)}](${revision_url})`]
+    return [`${id} [${safeTitle}](${url}) · [${text.revision} ${updated_at.slice(0, 10)}](${revision_url})`]
   })
   if (!links.length) return ''
   const license = isLanguage || isEducation ? '' : `\n\n[CC BY-SA 4.0](${LICENSE})`
-  return `${SOURCE_SEPARATOR}**${text.heading}**\n\n${links.join('\n')}${license}`
+  return `**${text.heading}**\n\n${links.join('\n\n')}${license}`
 }

@@ -10,7 +10,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { buildChatHistory, MAX_MESSAGE_CHARS } from '../lib/chatHistory'
-import { knowledgeAppendix, knowledgeLabels } from '../lib/knowledge'
+import { knowledgeAppendix, knowledgeLabels, SOURCE_SEPARATOR } from '../lib/knowledge'
 import { generateId } from '../lib/ids'
 import {
   getServerErrorInfo,
@@ -510,7 +510,7 @@ export default function ChatPage() {
             'text' in data &&
             typeof data.text === 'string'
           ) {
-            answer += data.text
+            answer = (answer + data.text).replaceAll(SOURCE_SEPARATOR, '\n\n')
             updateAssistantMessage(answer)
           }
           break
@@ -528,7 +528,7 @@ export default function ChatPage() {
 
         case 'done':
           applyUsage(data, true)
-          appendix = knowledgeAppendix(data, settings.responseLanguage)
+          appendix = knowledgeAppendix(data, settings.language)
           receivedDoneEvent = true
           break
 
