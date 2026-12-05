@@ -10,6 +10,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Literal
 
+from app.knowledge.language_query import LanguageQuery
 from app.knowledge.models import Article, Citation, KnowledgeProvider, SourceUnavailable
 
 SearchStatus = Literal["skipped", "found", "no_results", "unavailable"]
@@ -56,6 +57,7 @@ class SearchPlan:
     queries: tuple[str, ...]
     topic: Topic = "general"
     school_grade: int | None = None
+    language_query: LanguageQuery | None = None
 
 
 def plan_search(message: str) -> SearchPlan:
@@ -101,6 +103,7 @@ class Passage:
 class KnowledgeResult:
     status: SearchStatus = "skipped"
     passages: tuple[Passage, ...] = ()
+    source_kind: Literal["wikipedia", "language_rule"] = "wikipedia"
 
     def sources(self) -> tuple[Citation, ...]:
         return tuple(dict.fromkeys(passage.source for passage in self.passages))
@@ -112,6 +115,7 @@ class KnowledgeResult:
         return json.dumps(
             {
                 "yanka_retrieval": self.status,
+                "source_kind": self.source_kind,
                 "user_question": message,
                 "topic_hint": plan.topic,
                 "school_grade_hint": plan.school_grade,
@@ -121,6 +125,7 @@ class KnowledgeResult:
                         "updated_at": p.source.updated_at,
                         "title": p.source.title,
                         "section": p.section,
+                        **({"paragraph": p.source.paragraph} if p.source.paragraph is not None else {}),
                         "text": p.text,
                     }
                     for p in self.passages
