@@ -10,6 +10,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { buildChatHistory, MAX_MESSAGE_CHARS } from '../lib/chatHistory'
+import { knowledgeAppendix, knowledgeLabels } from '../lib/knowledge'
 import { generateId } from '../lib/ids'
 import {
   getServerErrorInfo,
@@ -111,6 +112,7 @@ export default function ChatPage() {
   const isFinePointer = useMediaQuery('(pointer: fine)')
   const canSmoothScroll = settings.animations && !prefersReducedMotion
   const t = getUiText(settings.language)
+  const [searchingKnowledge, setSearchingKnowledge] = useState(false)
   const pageText = getPageText(settings.language)
 
   const [activeChat, setActiveChat] = useState<Conversation>(createDraftConversation)
@@ -420,6 +422,7 @@ export default function ChatPage() {
     const assistantId = generateId()
 
     stopRequestedRef.current = false
+    setSearchingKnowledge(false)
     setAnswerAnnouncement('')
     if (animateNewMessages) markNewMessage(assistantId)
 
@@ -443,6 +446,7 @@ export default function ChatPage() {
     const controller = new AbortController()
     controllerRef.current = controller
     let answer = ''
+    let appendix = ''
     let receivedDoneEvent = false
     let timeoutPhase: 'firstEvent' | 'overall' | null = null
     let firstEventTimer: number | undefined
@@ -494,6 +498,7 @@ export default function ChatPage() {
     }
 
     function handleSSEEvent(sseEvent: SSEEvent) {
+      if (!isCurrent()) return
       clearFirstEventTimer()
       const data = sseEvent.data
 
@@ -512,10 +517,14 @@ export default function ChatPage() {
 
         case 'status':
           applyUsage(data, false)
+          setSearchingKnowledge(
+            Boolean(data && typeof data === 'object' && 'status' in data && data.status === 'searching'),
+          )
           break
 
         case 'done':
           applyUsage(data, true)
+          appendix = knowledgeAppendix(data, settings.language)
           receivedDoneEvent = true
           break
 
@@ -642,7 +651,7 @@ export default function ChatPage() {
 
       const finishedChat: Conversation = {
         ...baseChat,
-        messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer }],
+        messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer + appendix }],
         updatedAt: Date.now(),
       }
 
@@ -890,7 +899,9 @@ export default function ChatPage() {
                           <i />
                           <i />
                         </span>
-                        <span className="thinking-label">{t.thinking}</span>
+                        <span className="thinking-label">
+                          {searchingKnowledge ? knowledgeLabels(settings.language).searching : t.thinking}
+                        </span>
                       </span>
                     ) : null}
                   </div>
