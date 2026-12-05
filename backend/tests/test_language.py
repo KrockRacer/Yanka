@@ -67,6 +67,8 @@ def test_import_preserves_structure_is_idempotent_and_checks_integrity(index, tm
     ("Когда пишется буква ў в белорусском языке?", 15),
     ("Беларуская арфаграфія: нескладовае й", 16),
     ("Пакажы § 66 закона 420-З", 66),
+    ("Закон Рэспублікі Беларусь Правілы беларускай арфаграфіі і пунктуацыі назови кратко что в 15 пораграфе", 15),
+    ("Что в 15-м параграфе закона № 420-З?", 15),
 ])
 def test_rules_retrieval(index, question, expected):
     query = route_language(question)
@@ -125,6 +127,12 @@ def test_corrupt_database_is_unavailable(tmp_path):
     bad.write_bytes(b"not a sqlite database")
     provider = LanguageRulesProvider(bad)
     assert asyncio.run(provider.lookup(LanguageQuery((15,), ()))).status == "unavailable"
+
+
+def test_number_before_paragraph_still_requires_the_right_document(monkeypatch):
+    monkeypatch.setattr(settings, "language_rules_enabled", True)
+    assert plan_for_chat("Покажи 15-й параграф").clarify_document
+    assert not plan_for_chat("Что в 15-м параграфе учебника?").language_query
 
 
 def test_rank_uses_body_and_keeps_exception_with_rule(index):

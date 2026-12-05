@@ -4,7 +4,12 @@ from dataclasses import dataclass
 
 APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'", "‘": "'", "`": "'"})
 WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*", re.UNICODE)
-PARAGRAPH = re.compile(r"(?:§\s*|параграф\w*\s+)(\d{1,3})(?!\d)", re.IGNORECASE)
+PARAGRAPH_WORD = r"\bп[ао]раграф\w*\b"
+PARAGRAPH_NUMBER = r"(?<!\d)(\d{1,3})(?!\d)(?:[-–]?(?:ым|ом|ім|га|го|й|м|ы|і)\b)?"
+PARAGRAPH = re.compile(
+    rf"(?:§\s*|{PARAGRAPH_WORD}\s+){PARAGRAPH_NUMBER}|"
+    rf"{PARAGRAPH_NUMBER}\s+{PARAGRAPH_WORD}",
+)
 ACT_420 = re.compile(r"(?<!\d)420\s*[-–—]?\s*[з3]\b")
 OTHER_DOCUMENT = re.compile(
     r"\b(?:кодэкс\w*|кодекс\w*|договора?\w*|дагавор\w*|канстытуц\w*|конституц\w*|"
@@ -14,7 +19,8 @@ OTHER_DOCUMENT = re.compile(
 BARE_PARAGRAPH = re.compile(
     r"^(?:(?:а\s+)?(?:што|что)\s+(?:в|у|ў)\s+|"
     r"(?:пакажы(?:це)?|покажи(?:те)?|растлумач|объясни|прывядзі|приведи)\s+)?"
-    r"(?:§\s*|параграф\s+)\d{1,3}[\s?.!]*$",
+    rf"(?:(?:§\s*|{PARAGRAPH_WORD}\s+){PARAGRAPH_NUMBER}|"
+    rf"{PARAGRAPH_NUMBER}\s+{PARAGRAPH_WORD})[\s?.!]*$",
 )
 FOREIGN_LANGUAGE = re.compile(r"\b(?:русск\w*|английск\w*|англійск\w*|польск\w*|украинск\w*|украінск\w*)\s+(?:язык\w*|мов\w*)")
 EXPLICIT_BELARUSIAN = re.compile(r"бел[ао]рус[кс]")
@@ -136,7 +142,7 @@ def route_language(message: str, previous_user_message: str = "") -> LanguageQue
     if _foreign_context(text):
         return None
     intent, paragraphs = _intent(text)
-    direct = tuple(dict.fromkeys(int(match) for match in PARAGRAPH.findall(text)))[:3]
+    direct = tuple(dict.fromkeys(int(before or after) for before, after in PARAGRAPH.findall(text)))[:3]
     if direct:
         previous = normalize(previous_user_message[:4000])
         contextual = ambiguous_paragraph(message) and _intent(previous)[0] and not _foreign_context(previous)
