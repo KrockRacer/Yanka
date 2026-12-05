@@ -23,7 +23,7 @@ class EmulatorCredentials(Base):
 
 
 class FixtureModel:
-    async def stream(self, _message, _history):
+    async def stream(self, _message, _history, *, response_language="be"):
         yield "Test "
         await asyncio.sleep(0.1)
         yield "answer"

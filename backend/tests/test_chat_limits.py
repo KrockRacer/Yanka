@@ -22,7 +22,7 @@ USER = False
 
 
 class FailingLLM:
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         raise LLMError(LLM_UNAVAILABLE, reason="test failure")
         yield ""  # pragma: no cover
 
@@ -31,7 +31,7 @@ class StreamingLLM:
     def __init__(self, *chunks: str) -> None:
         self.chunks = chunks
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         for chunk in self.chunks:
             yield chunk
 
@@ -43,7 +43,7 @@ class HookLLM:
     def set_provider_call_hook(self, hook) -> None:
         self.hook = hook
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         if self.hook is not None:
             await self.hook()
         yield "hello"
@@ -59,7 +59,7 @@ class HookProvider:
     def set_provider_call_hook(self, hook) -> None:
         self.hook = hook
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         if self.hook is not None:
             await self.hook()
         if self.error is not None:

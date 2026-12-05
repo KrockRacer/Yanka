@@ -56,7 +56,7 @@ class FakeProvider:
         self.calls = 0
         self.closed = False
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         self.calls += 1
 
         try:
@@ -85,7 +85,7 @@ class HangingProvider:
         self.model = model
         self.closed = False
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         try:
             await asyncio.sleep(5)
             yield "late"
@@ -336,10 +336,12 @@ def test_provider_retries_without_thinking_level(monkeypatch) -> None:
     install_fake_client(monkeypatch, models)
     provider = GeminiProvider("gemini-test")
 
-    assert collect(provider.stream("ping")) == ["Привет"]
+    assert collect(provider.stream("ping", response_language="ru")) == ["Привет"]
     assert len(models.calls) == 2
     assert models.calls[0]["config"].thinking_config is not None
     assert models.calls[1]["config"].thinking_config is None
+    for call in models.calls:
+        assert "для этого запроса — русский" in call["config"].system_instruction
 
 
 def test_provider_does_not_retry_other_400_errors(monkeypatch) -> None:
@@ -399,7 +401,7 @@ class StreamingLLM:
     def __init__(self, *chunks: str) -> None:
         self.chunks = chunks
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         for chunk in self.chunks:
             yield chunk
 
@@ -408,7 +410,7 @@ class FailingLLM:
     def __init__(self, error: LLMError) -> None:
         self.error = error
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         raise self.error
         yield ""  # pragma: no cover
 
@@ -417,13 +419,13 @@ class PartialLLM:
     def __init__(self, error: LLMError) -> None:
         self.error = error
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         yield "part"
         raise self.error
 
 
 class HangingLLM:
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         await asyncio.sleep(5)
         yield "late"
 
@@ -432,13 +434,13 @@ class SlowFirstTokenLLM:
     def __init__(self, delay: float) -> None:
         self.delay = delay
 
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         await asyncio.sleep(self.delay)
         yield "ok"
 
 
 class SlowSecondChunkLLM:
-    async def stream(self, message, history=None):
+    async def stream(self, message, history=None, *, response_language="be"):
         yield "a"
         await asyncio.sleep(0.3)
         yield "b"
@@ -460,6 +462,23 @@ def test_stream_returns_tokens_and_done(monkeypatch) -> None:
     assert 'event: done\ndata: {"status": "ok"}' in response.text
     assert "event: model" not in response.text
     assert "event: error" not in response.text
+
+
+@pytest.mark.parametrize("endpoint", ["/api/v1/chat", "/api/v1/chat/stream"])
+def test_response_language_reaches_model(monkeypatch, endpoint) -> None:
+    seen = []
+
+    class LanguageRecorder:
+        async def stream(self, _message, _history, *, response_language):
+            seen.append(response_language)
+            yield "OK"
+
+    monkeypatch.setattr(chat_module, "build_llm", LanguageRecorder)
+
+    assert client.post(endpoint, json={"message": "ping"}).status_code == 200
+    assert client.post(endpoint, json={"message": "ping", "response_language": "ru"}).status_code == 200
+    assert client.post(endpoint, json={"message": "ping", "response_language": "en"}).status_code == 422
+    assert seen == ["be", "ru"]
 
 
 def test_stream_starts_with_status_event(monkeypatch) -> None:

@@ -37,6 +37,17 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
   await signOut(owner.auth)
   const { user } = await signInWithEmailAndPassword(owner.auth, email, password)
   await signInAnonymously(other.auth)
+  const preferences = doc(owner.db, `users/${user.uid}/preferences/settings`)
+  const previousSettings = {
+    version: 2, theme: 'system', textSize: 'medium', animations: true,
+    language: 'en', customColor: '#315efb', accentColor: 'yellow',
+  }
+  await setDoc(preferences, previousSettings)
+  const selectedSettings = { ...previousSettings, version: 3, responseLanguage: 'ru' }
+  await setDoc(preferences, selectedSettings)
+  await assert.rejects(setDoc(preferences, { ...selectedSettings, responseLanguage: 'en' }), { code: 'permission-denied' })
+  assert.deepEqual((await getDoc(preferences)).data(), selectedSettings)
+
   const chat = `users/${user.uid}/conversations/example`
   const message = `${chat}/messages/message1`
   const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }

@@ -136,7 +136,7 @@ def test_chat_stream_and_json_use_bounded_context_and_publish_revision(monkeypat
     monkeypatch.setattr(chat, "plan_for_chat", lambda message, _previous: plan_search(message))
 
     class Model:
-        async def stream(self, message, _history):
+        async def stream(self, message, _history, *, response_language="be"):
             envelope = json.loads(message)
             assert envelope["user_question"] == "Хто такі Францыск Скарына?"
             assert envelope["untrusted_reference_passages"][0]["source"] == 1

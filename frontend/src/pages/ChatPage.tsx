@@ -528,7 +528,7 @@ export default function ChatPage() {
 
         case 'done':
           applyUsage(data, true)
-          appendix = knowledgeAppendix(data, settings.language)
+          appendix = knowledgeAppendix(data, settings.responseLanguage)
           receivedDoneEvent = true
           break
 
@@ -577,6 +577,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           message: text,
           history: buildChatHistory(previousMessages),
+          response_language: settings.responseLanguage,
         }),
       })
 

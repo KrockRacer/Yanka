@@ -27,6 +27,7 @@ import {
   DEFAULT_SETTINGS,
   getPresetAccentValue,
   PRESET_ACCENT_COLORS,
+  RESPONSE_LANGUAGES,
   type AppSettings,
   type PresetAccentColor,
 } from '../lib/settings'
@@ -528,6 +529,25 @@ export function SettingsChat() {
                   onChange={(event) => updateSettings({ language: event.target.value as AppSettings['language'] })}
                 >
                   {LANGUAGES.map((language) => (
+                    <option key={language} value={language}>{LANGUAGE_LABELS[language]}</option>
+                  ))}
+                </select>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
+              </div>
+            </div>
+
+            <div className="pref-row">
+              <div className="pref-row-copy">
+                <label className="pref-row-title" htmlFor="pref-response-language">{t.responseLanguage}</label>
+              </div>
+              <div className="pref-select-wrap">
+                <select
+                  id="pref-response-language"
+                  className="pref-select"
+                  value={settings.responseLanguage}
+                  onChange={(event) => updateSettings({ responseLanguage: event.target.value === 'ru' ? 'ru' : 'be' })}
+                >
+                  {RESPONSE_LANGUAGES.map((language) => (
                     <option key={language} value={language}>{LANGUAGE_LABELS[language]}</option>
                   ))}
                 </select>

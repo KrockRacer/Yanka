@@ -199,7 +199,7 @@ def test_language_chat_stream_sends_actual_citations(index, monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
 
     class Model:
-        async def stream(self, message, _history):
+        async def stream(self, message, _history, *, response_language="be"):
             envelope = json.loads(message)
             assert envelope["source_kind"] == "language_rule"
             assert envelope["untrusted_reference_passages"][0]["paragraph"] == 15

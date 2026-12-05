@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Callable
 from app.core.config import settings
 from app.providers.errors import LLM_UNAVAILABLE, LLMError
 from app.providers.gemini import GeminiProvider, ProviderCallHook
+from app.providers.prompts import ResponseLanguage
 
 logger = logging.getLogger(__name__)
 
@@ -95,8 +96,9 @@ class GeminiLLM:
         provider: GeminiProvider,
         message: str,
         history: list[dict[str, str]] | None,
+        response_language: ResponseLanguage,
     ) -> AsyncIterator[str]:
-        generator = provider.stream(message, history)
+        generator = provider.stream(message, history, response_language=response_language)
 
         try:
             try:
@@ -128,6 +130,8 @@ class GeminiLLM:
         self,
         message: str,
         history: list[dict[str, str]] | None = None,
+        *,
+        response_language: ResponseLanguage = "be",
     ) -> AsyncIterator[str]:
         attempts: list[tuple[str, GeminiProvider]] = []
 
@@ -155,7 +159,7 @@ class GeminiLLM:
 
                 try:
                     async for chunk in self._stream_attempt(
-                        provider, message, history
+                        provider, message, history, response_language
                     ):
                         yielded = True
                         yield chunk

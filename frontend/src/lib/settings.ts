@@ -1,11 +1,15 @@
 import type { Language } from '../i18n'
 
+export const RESPONSE_LANGUAGES = ['be', 'ru'] as const
+type ResponseLanguage = (typeof RESPONSE_LANGUAGES)[number]
+
 export type AppSettings = {
   version: number
   theme: 'system' | 'light' | 'dark'
   textSize: 'small' | 'medium' | 'large'
   animations: boolean
   language: Language
+  responseLanguage: ResponseLanguage
   customColor: string
   accentColor: 'default' | 'blue' | 'green' | 'yellow' | 'pink' | 'orange' | 'purple' | 'red' | 'black' | 'custom'
 }
@@ -13,7 +17,7 @@ export type AppSettings = {
 export type PresetAccentColor = Exclude<AppSettings['accentColor'], 'custom' | 'default'>
 
 export const SETTINGS_KEY = 'yanka.settings.v1'
-export const SETTINGS_SCHEMA_VERSION = 2
+export const SETTINGS_SCHEMA_VERSION = 3
 
 export const DEFAULT_SETTINGS: AppSettings = {
   version: SETTINGS_SCHEMA_VERSION,
@@ -21,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   textSize: 'medium',
   animations: true,
   language: 'be',
+  responseLanguage: 'be',
   accentColor: 'yellow',
   customColor: '#315efb',
 }
@@ -158,6 +163,7 @@ export function normalizeSettings(value: unknown): AppSettings {
         : 'medium',
     animations: settings.animations !== false,
     language: isLanguage(settings.language) ? settings.language : 'be',
+    responseLanguage: settings.responseLanguage === 'ru' ? 'ru' : DEFAULT_SETTINGS.responseLanguage,
     customColor:
       typeof settings.customColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(settings.customColor)
         ? settings.customColor

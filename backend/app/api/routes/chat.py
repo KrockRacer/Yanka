@@ -32,6 +32,7 @@ from app.providers.errors import (
     message_for,
 )
 from app.providers.llm import build_llm
+from app.providers.prompts import ResponseLanguage
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,10 @@ DOCUMENT_CLARIFICATION = "Удакладні, калі ласка, з якога
 EDUCATION_CLARIFICATIONS = {
     "textbook": "Удакладні назву, клас або ISBN падручніка і, калі можаш, дадай умову практыкавання.",
     "grade": "Для гэтага класа няма асобнага курса па гэтым прадмеце ў маёй школьнай базе. Удакладні клас або тэму.",
+}
+RUSSIAN_EDUCATION_CLARIFICATIONS = {
+    "textbook": "Уточни название, класс или ISBN учебника и, если можешь, пришли условие упражнения.",
+    "grade": "Для этого класса в моей школьной базе нет отдельного курса по этому предмету. Уточни класс или тему.",
 }
 
 
@@ -52,6 +57,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=20)
+    response_language: ResponseLanguage = "be"
 
 
 class ChatResponse(BaseModel):
@@ -107,10 +113,13 @@ async def _lookup_knowledge(plan: SearchPlan) -> KnowledgeResult:
     return KnowledgeResult()
 
 
-def _clarification(plan: SearchPlan) -> str | None:
+def _clarification(plan: SearchPlan, response_language: ResponseLanguage) -> str | None:
     if plan.education_clarification:
-        return EDUCATION_CLARIFICATIONS[plan.education_clarification]
-    return DOCUMENT_CLARIFICATION if plan.clarify_document else None
+        clarifications = RUSSIAN_EDUCATION_CLARIFICATIONS if response_language == "ru" else EDUCATION_CLARIFICATIONS
+        return clarifications[plan.education_clarification]
+    if plan.clarify_document:
+        return "Уточни, пожалуйста, из какого документа этот параграф." if response_language == "ru" else DOCUMENT_CLARIFICATION
+    return None
 
 
 def _verified_stream(chunks: AsyncIterator[str], knowledge: KnowledgeResult) -> AsyncIterator[str]:
@@ -221,7 +230,7 @@ async def chat(
 
         history = prepare_history(request)
         plan = _chat_plan(message, history)
-        if clarification := _clarification(plan):
+        if clarification := _clarification(plan, request.response_language):
             return ChatResponse(answer=clarification)
 
         try:
@@ -237,7 +246,9 @@ async def chat(
 
         try:
             async with asyncio.timeout(settings.llm_timeout_seconds):
-                chunks = llm.stream(knowledge.model_input(message, plan), history)
+                chunks = llm.stream(
+                    knowledge.model_input(message, plan), history, response_language=request.response_language,
+                )
                 async for chunk in _verified_stream(chunks, knowledge):
                     received_token = True
                     parts.append(chunk)
@@ -284,7 +295,7 @@ async def chat_stream(
 
     history = prepare_history(request)
     plan = _chat_plan(message, history)
-    clarification = _clarification(plan)
+    clarification = _clarification(plan, request.response_language)
     try:
         llm = None if clarification else build_llm()
     except LLMError as exc:
@@ -326,7 +337,9 @@ async def chat_stream(
                     await queue.put(("status", "searching"))
                 knowledge = await _lookup_knowledge(plan)
                 await queue.put(("status", "thinking"))
-                chunks = llm.stream(knowledge.model_input(message, plan), history)
+                chunks = llm.stream(
+                    knowledge.model_input(message, plan), history, response_language=request.response_language,
+                )
                 async for chunk in _verified_stream(chunks, knowledge):
                     await queue.put(("token", chunk))
             except LLMError as exc:

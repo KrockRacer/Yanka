@@ -13,7 +13,7 @@ from app.providers.errors import (
     QUOTA_EXCEEDED,
     LLMError,
 )
-from app.providers.prompts import SYSTEM_INSTRUCTION
+from app.providers.prompts import SYSTEM_INSTRUCTIONS, ResponseLanguage
 
 logger = logging.getLogger(__name__)
 
@@ -71,11 +71,11 @@ class GeminiProvider:
         )
         return contents
 
-    def _config(self, *, with_thinking: bool) -> types.GenerateContentConfig:
+    def _config(self, *, with_thinking: bool, response_language: ResponseLanguage) -> types.GenerateContentConfig:
         config = types.GenerateContentConfig(
             max_output_tokens=settings.llm_max_output_tokens,
             temperature=settings.llm_temperature,
-            system_instruction=SYSTEM_INSTRUCTION,
+            system_instruction=SYSTEM_INSTRUCTIONS[response_language],
         )
 
         if with_thinking:
@@ -133,6 +133,8 @@ class GeminiProvider:
         self,
         message: str,
         history: list[dict[str, str]] | None = None,
+        *,
+        response_language: ResponseLanguage = "be",
     ) -> AsyncIterator[str]:
         contents = self._contents(message, history)
 
@@ -146,7 +148,7 @@ class GeminiProvider:
                 response = await self._client.aio.models.generate_content_stream(
                     model=self.model,
                     contents=contents,
-                    config=self._config(with_thinking=use_thinking),
+                    config=self._config(with_thinking=use_thinking, response_language=response_language),
                 )
 
                 async for chunk in response:

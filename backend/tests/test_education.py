@@ -164,7 +164,7 @@ def test_education_sse_and_context(school_index, monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
 
     class Model:
-        async def stream(self, message, _history):
+        async def stream(self, message, _history, *, response_language="be"):
             envelope = json.loads(message)
             assert envelope["school_grade_hint"] == 7
             assert envelope["untrusted_reference_passages"][0]["material_kind"] == "educational_resource"
