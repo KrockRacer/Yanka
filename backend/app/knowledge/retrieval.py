@@ -10,8 +10,9 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Literal
 
+from app.knowledge.education_query import EducationQuery
 from app.knowledge.language_query import LanguageQuery
-from app.knowledge.models import Article, Citation, KnowledgeProvider, SourceUnavailable
+from app.knowledge.models import Article, Citation, KnowledgeProvider, SourceKind, SourceUnavailable
 
 SearchStatus = Literal["skipped", "found", "no_results", "unavailable"]
 Topic = Literal["general", "language", "education", "history"]
@@ -68,6 +69,8 @@ class SearchPlan:
     school_grade: int | None = None
     language_query: LanguageQuery | None = None
     clarify_document: bool = False
+    education_query: EducationQuery | None = None
+    education_clarification: Literal["textbook", "grade"] | None = None
 
 
 def plan_search(message: str) -> SearchPlan:
@@ -117,7 +120,7 @@ class Passage:
 class KnowledgeResult:
     status: SearchStatus = "skipped"
     passages: tuple[Passage, ...] = ()
-    source_kind: Literal["wikipedia", "language_rule"] = "wikipedia"
+    source_kind: SourceKind = "wikipedia"
 
     def sources(self) -> tuple[Citation, ...]:
         return tuple(dict.fromkeys(passage.source for passage in self.passages))
@@ -140,6 +143,10 @@ class KnowledgeResult:
                         "title": p.source.title,
                         "section": p.section,
                         **({"paragraph": p.source.paragraph} if p.source.paragraph is not None else {}),
+                        **({"material_kind": p.source.kind, "printed_page": p.source.printed_page,
+                            "exercise": p.source.exercise, "grade": p.source.grade,
+                            "author": p.source.author, "year": p.source.year, "part": p.source.part}
+                           if p.source.kind not in {"wikipedia", "language_rule"} else {}),
                         "text": p.text,
                     }
                     for p in self.passages

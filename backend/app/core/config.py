@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     knowledge_timeout_seconds: float = Field(default=7, gt=0, le=12)
     language_rules_enabled: bool = False
     language_rules_db_path: str = "data/knowledge/language.sqlite3"
+    education_enabled: bool = False
+    education_db_path: str = "data/knowledge/education/education.sqlite3"
+    education_max_context_chars: int = Field(default=4800, ge=500, le=12000)
+    education_search_timeout: float = Field(default=0.25, gt=0, le=2)
+    education_max_results: int = Field(default=5, ge=1, le=5)
+    education_max_database_bytes: int = Field(default=500 * 1024 * 1024, ge=1048576, le=524288000)
 
     # Gemini API
     gemini_api_key: str = ""

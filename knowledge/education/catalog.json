@@ -1,0 +1,50 @@
+{
+  "documents": [
+    {
+      "id": "language-7-2020",
+      "title": "Беларуская мова",
+      "kind": "textbook",
+      "subject": "belarusian_language",
+      "grade": 7,
+      "language": "be",
+      "year": 2020,
+      "authors": ["Г. М. Валочка і інш."],
+      "publisher": "НІА",
+      "official_url": "https://adu.by/ru/homeru/obrazovatelnyj-protsess/obshchee-srednee-obrazovanie/perechni-uchebnykh-izdanij.html",
+      "url": "https://files.knihi.com/Knihi/skola/zvycajnyja/bielaruskaja_mova/bielaruskaja_mova.07kl.2020.belrus.pdf.zip/bielaruskaja_mova.07kl.2020_v2.belrus.pdf#page=2",
+      "rights": "metadata_only"
+    },
+    {
+      "id": "literature-7-2023",
+      "title": "Беларуская літаратура",
+      "kind": "textbook",
+      "subject": "belarusian_literature",
+      "grade": 7,
+      "language": "be",
+      "year": 2023,
+      "authors": ["М. А. Лазарук і інш."],
+      "publisher": "НІА",
+      "school_year": "2026/2027",
+      "currency": "current",
+      "official_url": "https://adu.by/ru/homeru/obrazovatelnyj-protsess/obshchee-srednee-obrazovanie/perechni-uchebnykh-izdanij.html",
+      "url": "https://files.knihi.com/Knihi/skola/zvycajnyja/bielaruskaja_litaratura/bielaruskaja_litaratura.07kl.2023.belrus.pdf.zip/bielaruskaja_litaratura.07kl.2023_v2.belrus.pdf#page=6",
+      "rights": "metadata_only"
+    },
+    {
+      "id": "history-6-2023-ru",
+      "title": "История Беларуси с древнейших времен до конца XV в.",
+      "kind": "textbook",
+      "subject": "belarusian_history",
+      "grade": 6,
+      "language": "ru",
+      "year": 2023,
+      "authors": ["С. Н. Темушев", "Ю. Н. Бохан"],
+      "publisher": "ИЦ БГУ",
+      "school_year": "2026/2027",
+      "currency": "current",
+      "official_url": "https://adu.by/ru/homeru/obrazovatelnyj-protsess/obshchee-srednee-obrazovanie/perechni-uchebnykh-izdanij.html",
+      "url": "https://files.knihi.com/Knihi/skola/zvycajnyja/historyja/historyja.06kl.2023b.rus.pdf.zip/historyja.06kl.2023b_v1.rus.pdf#page=7",
+      "rights": "metadata_only"
+    }
+  ]
+}
