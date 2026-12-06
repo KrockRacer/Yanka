@@ -1,6 +1,6 @@
 import time
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from app.api.routes import account
@@ -26,6 +26,21 @@ def test_delete_requires_recent_registered_login(monkeypatch, provider, age):
     assert error.value.status_code == 403
 
 
+def test_cleanup_lists_descendants_even_if_parent_document_is_missing():
+    root, missing_chat, message = Mock(), Mock(), Mock()
+    conversations, messages = Mock(), Mock()
+    root.collections.return_value = [conversations]
+    conversations.list_documents.return_value = [missing_chat]
+    missing_chat.collections.return_value = [messages]
+    messages.list_documents.return_value = [message]
+    message.collections.return_value = []
+    writer = Mock()
+
+    account.queue_document_tree(root, writer)
+
+    assert writer.delete.call_args_list == [call(message), call(missing_chat), call(root)]
+
+
 def test_retry_preserves_auth_until_firestore_cleanup_succeeds(monkeypatch):
     database = Mock()
     marker = Mock()
@@ -43,17 +58,20 @@ def test_retry_preserves_auth_until_firestore_cleanup_succeeds(monkeypatch):
         SimpleNamespace(exists=True, get=lambda _field: True),
     ]
 
-    def fail_cleanup(_reference, *, bulk_writer):
+    queue_tree = Mock()
+    monkeypatch.setattr(account, "queue_document_tree", queue_tree)
+
+    def fail_cleanup(_reference, bulk_writer):
         on_error = bulk_writer.on_write_error.call_args.args[0]
         assert not on_error(SimpleNamespace(attempts=3), bulk_writer)
 
-    database.recursive_delete.side_effect = fail_cleanup
+    queue_tree.side_effect = fail_cleanup
     with pytest.raises(RuntimeError, match="Firestore deletion did not finish"):
         account.delete_account_data("verified-token", "account-uid")
     delete_user.assert_not_called()
     marker.create.assert_called_once_with({"completed": False})
 
-    database.recursive_delete.side_effect = None
+    queue_tree.side_effect = None
     account.delete_account_data("verified-token", "account-uid")
     account.delete_account_data("verified-token", "account-uid")
     verify.assert_called_once_with("verified-token", app=app, check_revoked=True)
@@ -89,6 +107,7 @@ def test_pending_deletion_retries_firestore_denial_once(monkeypatch, caplog, per
     monkeypatch.setattr(account.firestore, "client", Mock(return_value=database))
     monkeypatch.setattr(account.time, "sleep", Mock())
     monkeypatch.setattr(account, "verify_delete_token", Mock(return_value="account-uid"))
+    monkeypatch.setattr(account, "queue_document_tree", Mock())
     delete_user = Mock()
     monkeypatch.setattr(account.auth, "delete_user", delete_user)
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="verified-token")

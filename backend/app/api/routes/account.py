@@ -41,6 +41,15 @@ def firestore_stage(stage: str):
         raise
 
 
+def queue_document_tree(document, writer) -> None:
+    # list_documents includes missing parent documents with live descendants.
+    # Traverse each collection directly because recursive queries can omit documents.
+    for collection in document.collections():
+        for child in collection.list_documents():
+            queue_document_tree(child, writer)
+    writer.delete(document)
+
+
 def _delete_account_data_once(token: str, uid: str) -> None:
     app = firebase_app()
     database = firestore.client(app=app, database_id=settings.firestore_database_id)
@@ -71,7 +80,7 @@ def _delete_account_data_once(token: str, uid: str) -> None:
     writer.on_write_error(on_write_error)
     with firestore_stage("delete_documents"):
         try:
-            database.recursive_delete(database.collection("users").document(uid), bulk_writer=writer)
+            queue_document_tree(database.collection("users").document(uid), writer)
         finally:
             writer.close()
     if failed:
