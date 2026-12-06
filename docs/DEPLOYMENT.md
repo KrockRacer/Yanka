@@ -26,6 +26,17 @@ Node.js. Конфигурация и секреты хранятся за пре
 
 Публикация на рабочем VPS требует отдельного согласия владельца.
 
+Файл `deploy/nginx/yanka-static-gzip.conf` устанавливается в
+`/etc/nginx/conf.d/`. Перед перезагрузкой конфигурации выполните `nginx -t`.
+Убедитесь, что GET на JS и CSS с `Accept-Encoding: gzip` получает
+`Content-Encoding: gzip`. SSE сохраняет отключённую буферизацию и не входит
+в список типов gzip.
+
+Для изменения SSH держите действующий сеанс и заранее проверьте отдельный
+вход по ключу. На VPS вход по паролю и keyboard-interactive отключены.
+Проверенный административный вход использует ключ. После `sshd -t` и reload
+проверьте параметры через `sshd -T` и войдите в новом сеансе.
+
 ## Объединение ветки знаний
 
 1. Выполните `git fetch origin --prune` и проверьте, какие коммиты в `origin/main` и `origin/feature/yanka-education`. Ветка Education уже содержит историю Language и исходного Knowledge Engine. Сравните с `main` через `git merge-tree --write-tree origin/main origin/feature/yanka-education`.
