@@ -1,11 +1,12 @@
 import logging
 import time
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from firebase_admin import auth, exceptions, firestore
-from google.api_core.exceptions import AlreadyExists, GoogleAPICallError
+from google.api_core.exceptions import AlreadyExists, GoogleAPICallError, PermissionDenied
 from google.auth.exceptions import GoogleAuthError
 
 from app.core.auth import bearer_scheme, firebase_app
@@ -14,6 +15,7 @@ from app.core.config import settings
 router = APIRouter(tags=["account"])
 logger = logging.getLogger(__name__)
 RECENT_LOGIN_SECONDS = 300
+FIRESTORE_RETRY_DELAY_SECONDS = 0.25
 
 
 def verify_delete_token(token: str) -> str:
@@ -30,21 +32,32 @@ def verify_delete_token(token: str) -> str:
     return uid
 
 
-def delete_account_data(token: str, uid: str) -> None:
+@contextmanager
+def firestore_stage(stage: str):
+    try:
+        yield
+    except GoogleAPICallError as exc:
+        logger.warning("Account cleanup Firestore stage=%s error=%s", stage, type(exc).__name__)
+        raise
+
+
+def _delete_account_data_once(token: str, uid: str) -> None:
     app = firebase_app()
     database = firestore.client(app=app, database_id=settings.firestore_database_id)
     marker = database.collection("accountDeletions").document(uid)
-    state = marker.get()
+    with firestore_stage("read_marker"):
+        state = marker.get()
     if state.exists and state.get("completed"):
         return
     if not state.exists:
         # Check revocation before authorizing a new deletion. Once accepted,
         # the same UID can retry even if Auth deletion already succeeded.
         auth.verify_id_token(token, app=app, check_revoked=True)
-        try:
-            marker.create({"completed": False})
-        except AlreadyExists:
-            pass
+        with firestore_stage("create_marker"):
+            try:
+                marker.create({"completed": False})
+            except AlreadyExists:
+                pass
 
     failed = []
     writer = database.bulk_writer()
@@ -56,10 +69,11 @@ def delete_account_data(token: str, uid: str) -> None:
         return False
 
     writer.on_write_error(on_write_error)
-    try:
-        database.recursive_delete(database.collection("users").document(uid), bulk_writer=writer)
-    finally:
-        writer.close()
+    with firestore_stage("delete_documents"):
+        try:
+            database.recursive_delete(database.collection("users").document(uid), bulk_writer=writer)
+        finally:
+            writer.close()
     if failed:
         raise RuntimeError("Firestore deletion did not finish")
 
@@ -67,7 +81,17 @@ def delete_account_data(token: str, uid: str) -> None:
         auth.delete_user(uid, app=app)
     except auth.UserNotFoundError:
         pass
-    marker.update({"completed": True})
+    with firestore_stage("complete_marker"):
+        marker.update({"completed": True})
+
+
+def delete_account_data(token: str, uid: str) -> None:
+    try:
+        _delete_account_data_once(token, uid)
+    except PermissionDenied:
+        # A retry starts by reading the marker again and uses the same UID and credentials.
+        time.sleep(FIRESTORE_RETRY_DELAY_SECONDS)
+        _delete_account_data_once(token, uid)
 
 
 @router.delete("/account", status_code=204)

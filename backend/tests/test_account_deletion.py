@@ -6,6 +6,7 @@ import pytest
 from app.api.routes import account
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from google.api_core.exceptions import PermissionDenied
 from google.auth.exceptions import DefaultCredentialsError
 
 
@@ -76,3 +77,33 @@ def test_delete_distinguishes_unavailable_service_from_possible_partial_cleanup(
 
     assert (error.value.status_code, error.value.detail) == (503, detail)
     assert cleanup.call_count == int(stage == "delete_account_data")
+
+
+@pytest.mark.parametrize("permanent", [False, True])
+def test_pending_deletion_retries_firestore_denial_once(monkeypatch, caplog, permanent):
+    database = Mock()
+    marker = database.collection.return_value.document.return_value
+    pending = SimpleNamespace(exists=True, get=lambda _field: False)
+    marker.get.side_effect = [PermissionDenied("private data"), PermissionDenied("private data") if permanent else pending]
+    monkeypatch.setattr(account, "firebase_app", Mock())
+    monkeypatch.setattr(account.firestore, "client", Mock(return_value=database))
+    monkeypatch.setattr(account.time, "sleep", Mock())
+    monkeypatch.setattr(account, "verify_delete_token", Mock(return_value="account-uid"))
+    delete_user = Mock()
+    monkeypatch.setattr(account.auth, "delete_user", delete_user)
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="verified-token")
+
+    if permanent:
+        with pytest.raises(HTTPException) as error:
+            account.remove_account(creds)
+        assert error.value.status_code == 503
+        delete_user.assert_not_called()
+    else:
+        assert account.remove_account(creds).status_code == 204
+        assert delete_user.call_args.args == ("account-uid",)
+        marker.update.assert_called_once_with({"completed": True})
+
+    assert marker.get.call_count == 2
+    marker.create.assert_not_called()
+    assert "stage=read_marker error=PermissionDenied" in caplog.text
+    assert "private data" not in caplog.text
