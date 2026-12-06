@@ -84,8 +84,10 @@ class HangingProvider:
     def __init__(self, model: str = "hanging") -> None:
         self.model = model
         self.closed = False
+        self.calls = 0
 
     async def stream(self, message, history=None, *, response_language="be"):
+        self.calls += 1
         try:
             await asyncio.sleep(5)
             yield "late"
@@ -212,6 +214,7 @@ def test_quota_exceeded_on_both_models() -> None:
         collect(llm.stream("ping"))
 
     assert info.value.code == QUOTA_EXCEEDED
+    assert primary.calls == 1
     assert fallback.calls == 1
 
 
@@ -250,11 +253,25 @@ def test_model_not_found_on_both_models_reports_model_unavailable() -> None:
 def test_first_token_timeout_uses_fallback() -> None:
     primary = HangingProvider()
     fallback = FakeProvider("fallback", chunks=("ok",))
-    llm = make_llm(primary, fallback, budget=0.05)
+    breaker = CircuitBreaker(threshold=1, window_seconds=60)
+    llm = make_llm(primary, fallback, breaker, budget=0.05)
 
     assert collect(llm.stream("ping")) == ["ok"]
     assert fallback.calls == 1
     assert primary.closed
+    assert primary.calls == 1
+    assert not breaker.allow_primary()
+
+
+def test_first_token_timeout_without_fallback_is_not_retried() -> None:
+    primary = HangingProvider()
+    llm = make_llm(primary, None, budget=0.05)
+
+    with pytest.raises(LLMError) as info:
+        collect(llm.stream("ping"))
+
+    assert info.value.code == LLM_TIMEOUT
+    assert primary.calls == 1
 
 
 def test_mid_stream_error_is_not_retried_nor_switched() -> None:

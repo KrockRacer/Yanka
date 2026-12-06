@@ -7,7 +7,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 
 from app.core.config import settings
-from app.providers.errors import LLM_UNAVAILABLE, LLMError
+from app.providers.errors import LLM_TIMEOUT, LLM_UNAVAILABLE, QUOTA_EXCEEDED, LLMError
 from app.providers.gemini import GeminiProvider, ProviderCallHook
 from app.providers.prompts import ResponseLanguage
 
@@ -108,8 +108,9 @@ class GeminiLLM:
                 )
             except TimeoutError:
                 raise LLMError(
-                    LLM_UNAVAILABLE,
+                    LLM_TIMEOUT,
                     transient=True,
+                    breaker_failure=True,
                     reason="first token budget exceeded",
                 ) from None
             except StopAsyncIteration:
@@ -185,6 +186,8 @@ class GeminiLLM:
 
                     if not exc.transient:
                         raise
+                    if exc.code in {LLM_TIMEOUT, QUOTA_EXCEEDED}:
+                        break
 
         raise last_error if last_error is not None else LLMError(LLM_UNAVAILABLE)
 
