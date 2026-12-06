@@ -254,6 +254,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let response = await request().catch(() => undefined)
     if (!response || response.status >= 500) response = await request().catch(() => undefined)
     if (response?.status === 403) throw createAuthError('auth/requires-recent-login')
+    if (response?.status === 503) {
+      const body: unknown = await response.json().catch(() => undefined)
+      if (body && typeof body === 'object' && 'detail' in body && body.detail === 'account_cleanup_unavailable') {
+        throw createAuthError('auth/account-cleanup-unavailable')
+      }
+    }
     if (response?.status !== 204) throw createAuthError('auth/account-cleanup-incomplete')
 
     setAccountDeleted(true)

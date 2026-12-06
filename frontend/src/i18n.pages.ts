@@ -94,6 +94,7 @@ export type PageText = {
   profileDeleteAccount: string
   profileDeleteWarning: string
   profileDeleteIncomplete: string
+  profileDeleteUnavailable: string
   profileDeletePassword: string
   profileDeleteGoogle: string
   profileDeleteConfirm: string
@@ -293,6 +294,7 @@ export const pageTranslations: Record<Language, PageText> = {
     profileDeleteAccount: 'Выдаліць акаўнт',
     profileDeleteWarning: 'Гэта дзеянне нельга адмяніць. Будуць выдалены акаўнт і ўсе захаваныя дыялогі.',
     profileDeleteIncomplete: 'Выдаленне не завершана. Частка даных ужо магла быць выдалена. Паспрабуйце яшчэ раз.',
+    profileDeleteUnavailable: 'Сэрвіс выдалення акаўнта часова недаступны. Паспрабуйце пазней.',
     profileDeletePassword: 'Пароль для пацверджання',
     profileDeleteGoogle: 'Для выдалення акаўнта трэба пацвердзіць уваход праз Google.',
     profileDeleteConfirm: 'Выдаліць назаўсёды',
@@ -490,6 +492,7 @@ export const pageTranslations: Record<Language, PageText> = {
     profileDeleteAccount: 'Удалить аккаунт',
     profileDeleteWarning: 'Это действие нельзя отменить. Будут удалены аккаунт и все сохранённые диалоги.',
     profileDeleteIncomplete: 'Удаление не завершилось. Часть данных уже могла быть удалена. Попробуйте ещё раз.',
+    profileDeleteUnavailable: 'Сервис удаления аккаунта временно недоступен. Попробуйте позже.',
     profileDeletePassword: 'Пароль для подтверждения',
     profileDeleteGoogle: 'Для удаления аккаунта нужно подтвердить вход через Google.',
     profileDeleteConfirm: 'Удалить навсегда',
@@ -687,6 +690,7 @@ export const pageTranslations: Record<Language, PageText> = {
     profileDeleteAccount: 'Delete account',
     profileDeleteWarning: 'This cannot be undone. The account and all saved conversations will be deleted.',
     profileDeleteIncomplete: 'Deletion did not finish. Some data may already have been deleted. Please try again.',
+    profileDeleteUnavailable: 'Account deletion is temporarily unavailable. Please try again later.',
     profileDeletePassword: 'Password confirmation',
     profileDeleteGoogle: 'Confirm your Google sign-in to delete the account.',
     profileDeleteConfirm: 'Delete permanently',

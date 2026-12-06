@@ -5,6 +5,8 @@ from unittest.mock import Mock
 import pytest
 from app.api.routes import account
 from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
+from google.auth.exceptions import DefaultCredentialsError
 
 
 @pytest.mark.parametrize(("provider", "age"), [("anonymous", 0), ("password", 400)])
@@ -56,3 +58,21 @@ def test_retry_preserves_auth_until_firestore_cleanup_succeeds(monkeypatch):
     verify.assert_called_once_with("verified-token", app=app, check_revoked=True)
     delete_user.assert_called_once_with("account-uid", app=app)
     marker.update.assert_called_once_with({"completed": True})
+
+
+@pytest.mark.parametrize(("stage", "detail"), [
+    ("verify_delete_token", "account_cleanup_unavailable"),
+    ("delete_account_data", "account_cleanup_incomplete"),
+])
+def test_delete_distinguishes_unavailable_service_from_possible_partial_cleanup(monkeypatch, stage, detail):
+    verify = Mock(return_value="account-uid")
+    cleanup = Mock()
+    monkeypatch.setattr(account, "verify_delete_token", verify)
+    monkeypatch.setattr(account, "delete_account_data", cleanup)
+    getattr(account, stage).side_effect = DefaultCredentialsError("private diagnostic detail")
+
+    with pytest.raises(HTTPException) as error:
+        account.remove_account(HTTPAuthorizationCredentials(scheme="Bearer", credentials="verified-token"))
+
+    assert (error.value.status_code, error.value.detail) == (503, detail)
+    assert cleanup.call_count == int(stage == "delete_account_data")

@@ -13,6 +13,8 @@ export function getAuthErrorMessage(error: unknown, text: PageText): string {
   switch (code) {
     case 'auth/account-cleanup-incomplete':
       return text.profileDeleteIncomplete
+    case 'auth/account-cleanup-unavailable':
+      return text.profileDeleteUnavailable
     case 'auth/invalid-email':
       return text.errors.invalidEmail
     case 'auth/user-disabled':

@@ -77,8 +77,10 @@ def remove_account(
     if credentials is None:
         raise HTTPException(401, detail="Authentication required")
 
+    deletion_started = False
     try:
         uid = verify_delete_token(credentials.credentials)
+        deletion_started = True
         delete_account_data(credentials.credentials, uid)
     except (
         auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
@@ -87,5 +89,6 @@ def remove_account(
         raise HTTPException(401, detail="Invalid authentication token") from None
     except (exceptions.FirebaseError, GoogleAPICallError, GoogleAuthError, RuntimeError) as exc:
         logger.warning("Account deletion unavailable (%s)", type(exc).__name__)
-        raise HTTPException(503, detail="account_cleanup_incomplete") from None
+        detail = "account_cleanup_incomplete" if deletion_started else "account_cleanup_unavailable"
+        raise HTTPException(503, detail=detail) from None
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
