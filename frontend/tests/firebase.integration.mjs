@@ -24,19 +24,30 @@ function client(name) {
 test('Firebase emulators: login, ownership, legacy data, and retriable deletion', async (t) => {
   const owner = client('owner')
   const other = client('other')
+  const guest = client('guest')
   const vite = await createServer({
     configFile: false,
-    envFile: false,
+    envDir: false,
     server: { middlewareMode: true, ws: false },
   })
-  t.after(() => Promise.all([deleteApp(owner.app), deleteApp(other.app), vite.close()]))
+  t.after(() => Promise.all([deleteApp(owner.app), deleteApp(other.app), deleteApp(guest.app), vite.close()]))
 
   const email = `owner-${crypto.randomUUID()}@example.test`
   const password = 'demo-password-only'
   await createUserWithEmailAndPassword(owner.auth, email, password)
   await signOut(owner.auth)
   const { user } = await signInWithEmailAndPassword(owner.auth, email, password)
-  await signInAnonymously(other.auth)
+  await createUserWithEmailAndPassword(other.auth, `other-${crypto.randomUUID()}@example.test`, password)
+  await signInAnonymously(guest.auth)
+  const ownerPath = `users/${user.uid}`
+  const otherPath = `users/${other.auth.currentUser.uid}`
+  const marker = `accountDeletions/${user.uid}`
+  const profile = { displayName: 'Test user', email, photoURL: '', updatedAt: 1 }
+  await setDoc(doc(owner.db, ownerPath), profile)
+  await setDoc(doc(other.db, otherPath), { ...profile, email: other.auth.currentUser.email })
+  await assert.rejects(getDoc(doc(other.db, ownerPath)), { code: 'permission-denied' })
+  await assert.rejects(setDoc(doc(other.db, ownerPath), profile), { code: 'permission-denied' })
+  await assert.rejects(setDoc(doc(owner.db, marker), { completed: true }), { code: 'permission-denied' })
   const preferences = doc(owner.db, `users/${user.uid}/preferences/settings`)
   const previousSettings = {
     version: 2, theme: 'system', textSize: 'medium', animations: true,
@@ -50,6 +61,7 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
 
   const chat = `users/${user.uid}/conversations/example`
   const message = `${chat}/messages/message1`
+  const orphan = `${ownerPath}/conversations/orphan/messages/message2`
   const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
 
   const { createFirestoreConversationStore } = await vite.ssrLoadModule(
@@ -81,11 +93,18 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
     }),
   })
   assert.equal(legacy.status, 200)
+  const orphanMessage = await fetch(`${admin}/${orphan}`, {
+    method: 'PATCH', headers,
+    body: JSON.stringify({ fields: {
+      role: { stringValue: 'user' }, content: { stringValue: 'Unparented' }, index: { integerValue: '0' },
+    } }),
+  })
+  assert.equal(orphanMessage.status, 200)
   const loaded = await store.get('example')
   assert.deepEqual(loaded?.messages, [{ id: 'message1', role: 'user', content: 'Preserved' }])
   await assert.rejects(getDoc(doc(other.db, chat)), { code: 'permission-denied' })
   await assert.rejects(
-    setDoc(doc(other.db, `users/${other.auth.currentUser.uid}`), {}),
+    setDoc(doc(guest.db, `users/${guest.auth.currentUser.uid}`), profile),
     { code: 'permission-denied' },
   )
 
@@ -120,11 +139,21 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
     method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
   })
   assert.equal((await fetch(`${backend}/account`, { method: 'DELETE' })).status, 401)
+  const guestToken = await guest.auth.currentUser.getIdToken()
+  assert.equal((await fetch(`${backend}/account`, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${guestToken}` },
+  })).status, 403)
   const first = await remove()
   assert.equal(first.status, 204, await first.text())
   assert.equal((await remove()).status, 204)
   assert.equal((await fetch(`${admin}/${message}`, { headers })).status, 404)
+  assert.equal((await fetch(`${admin}/${orphan}`, { headers })).status, 404)
   assert.equal((await fetch(`${admin}/${chat}`, { headers })).status, 404)
+  assert.equal((await fetch(`${admin}/${ownerPath}/preferences/settings`, { headers })).status, 404)
+  assert.equal((await fetch(`${admin}/${ownerPath}`, { headers })).status, 404)
+  assert.equal((await fetch(`${admin}/${otherPath}`, { headers })).status, 200)
+  const deletedMarker = await fetch(`${admin}/${marker}`, { headers })
+  assert.equal((await deletedMarker.json()).fields.completed.booleanValue, true)
   await signOut(owner.auth)
   await assert.rejects(signInWithEmailAndPassword(owner.auth, email, password))
 })
