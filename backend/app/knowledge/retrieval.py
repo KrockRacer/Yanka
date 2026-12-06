@@ -129,11 +129,6 @@ class KnowledgeResult:
         return tuple(dict.fromkeys(passage.source for passage in self.passages))
 
     def model_input(self, message: str, plan: SearchPlan) -> str:
-        if (
-            self.status == "skipped" and self.education_status == "not_requested"
-            and plan.topic == "general" and plan.school_grade is None
-        ):
-            return message
         references = self.sources()
         return json.dumps(
             {
