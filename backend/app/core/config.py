@@ -68,6 +68,7 @@ class Settings(BaseSettings):
 
     # LLM behaviour
     llm_first_token_budget_seconds: float = Field(default=20.0, gt=0)
+    llm_first_token_total_seconds: float = Field(default=24.0, gt=0)
     llm_timeout_seconds: float = Field(default=110.0, gt=0)
     llm_max_output_tokens: int = Field(default=2048, ge=1)
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)

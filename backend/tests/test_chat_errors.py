@@ -2,6 +2,7 @@ import asyncio
 from types import SimpleNamespace
 
 import app.api.routes.chat as chat_module
+import app.providers.llm as llm_module
 import pytest
 from app.core.auth import authorize_chat
 from app.core.config import settings
@@ -272,6 +273,33 @@ def test_first_token_timeout_without_fallback_is_not_retried() -> None:
 
     assert info.value.code == LLM_TIMEOUT
     assert primary.calls == 1
+
+
+def test_slow_primary_retry_and_fallback_share_first_token_deadline(monkeypatch) -> None:
+    clock = FakeClock()
+    monkeypatch.setattr(llm_module, "time", SimpleNamespace(monotonic=clock))
+    llm = make_llm(FakeProvider("primary"), FakeProvider("fallback"), budget=20)
+    attempts = []
+
+    async def attempt(provider, message, history, response_language, timeout):
+        attempts.append((provider.model, timeout))
+        if len(attempts) == 1:
+            clock.advance(12)
+            raise OVERLOADED
+        clock.advance(timeout)
+        if provider.model == "fallback" and timeout >= 12:
+            yield "late"
+            return
+        raise LLMError(LLM_TIMEOUT, transient=True, breaker_failure=True)
+
+    monkeypatch.setattr(llm, "_stream_attempt", attempt)
+
+    chunks, error = collect_until_error(llm.stream("ping"))
+
+    assert not chunks
+    assert error.code == LLM_TIMEOUT
+    assert attempts == [("primary", 16), ("primary", 4), ("fallback", 8)]
+    assert clock() == 24
 
 
 def test_mid_stream_error_is_not_retried_nor_switched() -> None:

@@ -14,6 +14,7 @@ from app.providers.prompts import ResponseLanguage
 logger = logging.getLogger(__name__)
 
 RETRY_PAUSE_MAX_SECONDS = 1.5
+FALLBACK_BUDGET_SHARE = 1 / 3
 
 
 class CircuitBreaker:
@@ -73,6 +74,7 @@ class GeminiLLM:
         breaker: CircuitBreaker,
         *,
         first_token_budget_seconds: float,
+        first_token_total_seconds: float = 24.0,
         retry_pause_max_seconds: float = RETRY_PAUSE_MAX_SECONDS,
         on_provider_call: ProviderCallHook | None = None,
     ) -> None:
@@ -80,6 +82,7 @@ class GeminiLLM:
         self.fallback = fallback
         self.breaker = breaker
         self.first_token_budget_seconds = first_token_budget_seconds
+        self.first_token_total_seconds = first_token_total_seconds
         self.retry_pause_max_seconds = retry_pause_max_seconds
         self.set_provider_call_hook(on_provider_call)
 
@@ -97,6 +100,7 @@ class GeminiLLM:
         message: str,
         history: list[dict[str, str]] | None,
         response_language: ResponseLanguage,
+        first_token_timeout: float,
     ) -> AsyncIterator[str]:
         generator = provider.stream(message, history, response_language=response_language)
 
@@ -104,7 +108,7 @@ class GeminiLLM:
             try:
                 first = await asyncio.wait_for(
                     anext(generator),
-                    self.first_token_budget_seconds,
+                    first_token_timeout,
                 )
             except TimeoutError:
                 raise LLMError(
@@ -146,21 +150,38 @@ class GeminiLLM:
 
         last_error: LLMError | None = None
         yielded = False
+        deadline = time.monotonic() + self.first_token_total_seconds
+        primary_deadline = deadline
+        if self.fallback is not None:
+            # Keep time for the fallback even after a slow primary retry.
+            primary_deadline -= min(
+                self.first_token_budget_seconds,
+                self.first_token_total_seconds * FALLBACK_BUDGET_SHARE,
+            )
 
         for role, provider in attempts:
             tries = 2 if role == "primary" else 1
+            provider_deadline = primary_deadline if role == "primary" else deadline
 
             for try_number in range(1, tries + 1):
+                remaining = provider_deadline - time.monotonic()
+                if remaining <= 0:
+                    break
                 if try_number > 1:
-                    await asyncio.sleep(
-                        random.uniform(0, self.retry_pause_max_seconds)
-                    )
+                    pause = random.uniform(0, self.retry_pause_max_seconds)
+                    if pause >= remaining:
+                        break
+                    await asyncio.sleep(pause)
 
                 started = time.monotonic()
+                remaining = provider_deadline - started
+                if remaining <= 0:
+                    break
 
                 try:
                     async for chunk in self._stream_attempt(
-                        provider, message, history, response_language
+                        provider, message, history, response_language,
+                        min(remaining, self.first_token_budget_seconds),
                     ):
                         yielded = True
                         yield chunk
@@ -189,6 +210,8 @@ class GeminiLLM:
                     if exc.code in {LLM_TIMEOUT, QUOTA_EXCEEDED}:
                         break
 
+        if time.monotonic() >= deadline:
+            raise LLMError(LLM_TIMEOUT, reason="shared first token budget exceeded")
         raise last_error if last_error is not None else LLMError(LLM_UNAVAILABLE)
 
 
@@ -203,4 +226,5 @@ def build_llm() -> GeminiLLM:
         fallback,
         _breaker,
         first_token_budget_seconds=settings.llm_first_token_budget_seconds,
+        first_token_total_seconds=settings.llm_first_token_total_seconds,
     )
