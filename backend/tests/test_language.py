@@ -261,3 +261,16 @@ def test_paragraph_filter_preserves_text_across_chunk_boundaries():
         ])
 
     assert asyncio.run(collect()) == "Спасылкі: § 15 і § …"
+def test_local_short_paragraph_requests_require_document_context():
+    from app.knowledge.language_query import (
+        ambiguous_paragraph,
+        local_paragraph_question,
+        route_language,
+    )
+
+    previous = "Што гаворыцца ў § 14 Правілаў беларускай арфаграфіі і пунктуацыі?"
+    for number, question in ((15, "Прывядзі § 15 даслоўна"), (16, "Пакажы § 16"), (17, "А што ў § 17?")):
+        normalized = local_paragraph_question(question)
+        assert ambiguous_paragraph(normalized)
+        assert route_language(normalized) is None
+        assert route_language(normalized, previous).paragraphs == (number,)

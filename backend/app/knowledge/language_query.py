@@ -22,6 +22,7 @@ BARE_PARAGRAPH = re.compile(
     rf"(?:(?:§\s*|{PARAGRAPH_WORD}\s+){PARAGRAPH_NUMBER}|"
     rf"{PARAGRAPH_NUMBER}\s+{PARAGRAPH_WORD})[\s?.!]*$",
 )
+LOCAL_VERBATIM = re.compile(r"\s+(?:даслоўна|дословно)(?=[\s?.!]*$)")
 FOREIGN_LANGUAGE = re.compile(r"\b(?:русск\w*|английск\w*|англійск\w*|польск\w*|украинск\w*|украінск\w*)\s+(?:язык\w*|мов\w*)")
 EXPLICIT_BELARUSIAN = re.compile(r"бел[ао]рус[кс]")
 ANSWER_LANGUAGE = re.compile(r"\b(?:ответь|адкажы|ответьте|адкажыце)\s+(?:на|па)\b")
@@ -163,6 +164,11 @@ def _spelling_query(text: str) -> LanguageQuery | None:
 
 def ambiguous_paragraph(message: str) -> bool:
     return bool(BARE_PARAGRAPH.fullmatch(normalize(message.strip())))
+
+
+def local_paragraph_question(message: str) -> str:
+    shortened = LOCAL_VERBATIM.sub("", normalize(message.strip()))
+    return shortened if ambiguous_paragraph(shortened) else message
 
 
 def _foreign_context(text: str) -> bool:
