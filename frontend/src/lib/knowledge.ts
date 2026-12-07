@@ -8,6 +8,7 @@ const labels = {
     searchingRules: 'Шукаю ў правілах беларускай мовы…',
     searchingEducation: 'Шукаю ў школьных матэрыялах…',
     heading: 'Матэрыялы, перададзеныя мадэлі',
+    usedHeading: 'Крыніца вытрымкі',
     revision: 'Рэдакцыя',
     empty: 'Пошук не знайшоў прыдатных матэрыялаў.',
     unavailable: 'Беларуская Вікіпедыя цяпер недаступная для пошуку.',
@@ -27,6 +28,7 @@ const labels = {
     searchingRules: 'Ищу в правилах белорусского языка…',
     searchingEducation: 'Ищу в школьных материалах…',
     heading: 'Материалы, переданные модели',
+    usedHeading: 'Источник выдержки',
     revision: 'Редакция',
     empty: 'Поиск не нашёл подходящих материалов.',
     unavailable: 'Поиск в Белорусской Википедии сейчас недоступен.',
@@ -46,6 +48,7 @@ const labels = {
     searchingRules: 'Searching the Belarusian language rules…',
     searchingEducation: 'Searching school materials…',
     heading: 'Materials supplied to the model',
+    usedHeading: 'Excerpt source',
     revision: 'Revision',
     empty: 'The search found no relevant materials.',
     unavailable: 'Belarusian Wikipedia search is currently unavailable.',
@@ -183,6 +186,10 @@ function sourceAppendix(
     return [`${id} [${safeTitle}](${url}) · [${text.revision} ${updated_at.slice(0, 10)}](${revision_url})`]
   })
   if (!links.length) return ''
-  const license = isLanguage || isEducation ? '' : `\n\n[CC BY-SA 4.0](${LICENSE})`
-  return `**${text.heading}**\n\n${links.join('\n\n')}${license}`
+  const wikiUsed = record.sources.some((source: unknown) =>
+    source !== null && typeof source === 'object' && 'license_url' in source && source.license_url === LICENSE)
+  const showLicense = record.provider === 'local' ? wikiUsed : !(isLanguage || isEducation)
+  const license = showLicense ? `\n\n[CC BY-SA 4.0](${LICENSE})` : ''
+  const heading = record.provider === 'local' ? text.usedHeading : text.heading
+  return `**${heading}**\n\n${links.join('\n\n')}${license}`
 }

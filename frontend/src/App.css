@@ -1954,3 +1954,30 @@ button { -webkit-tap-highlight-color: transparent; }
     radial-gradient(min(560px, 48vw) min(560px, 48vw) at 14% 10%, var(--ambient-tint), transparent 70%),
     radial-gradient(min(520px, 44vw) min(520px, 44vw) at 88% 86%, var(--ambient-tint), transparent 68%);
 }
+.local-model-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.85rem;
+}
+
+.local-model-controls label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.local-model-controls select {
+  color: inherit;
+  background: var(--app-surface, Canvas);
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.local-model-controls p {
+  margin: 0;
+}

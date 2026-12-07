@@ -22,11 +22,19 @@ import {
 import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/types'
 
 const API_URL = '/api/v1/chat/stream'
+const LOCAL_API_URL = '/api/v1/experimental/local/chat/stream'
+const LOCAL_EXPERIMENT = import.meta.env.DEV && import.meta.env.VITE_LOCAL_LLM_ENABLED === 'true'
+const localLabels = {
+  be: { provider: 'Мадэль', warning: 'Эксперыментальная мадэль. Правярай факты і крыніцы.' },
+  ru: { provider: 'Модель', warning: 'Экспериментальная модель. Проверяйте факты и источники.' },
+  en: { provider: 'Model', warning: 'Experimental model. Check facts and sources.' },
+}
 const FIRST_EVENT_TIMEOUT_MS = 30_000
 const TOTAL_TIMEOUT_MS = 120_000
 const SCROLL_STICK_THRESHOLD = 80
 
 type ChatRequestSnapshot = {
+  provider: 'gemini' | 'local'
   text: string
   rawText: string
   previousMessages: Message[]
@@ -127,6 +135,7 @@ export default function ChatPage() {
   const [guestLimit, setGuestLimit] = useState<number | null>(null)
   const [guestLimitReached, setGuestLimitReached] = useState(false)
   const [retryLocked, setRetryLocked] = useState(false)
+  const [provider, setProvider] = useState<'gemini' | 'local'>('gemini')
 
   const conversationRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -148,8 +157,10 @@ export default function ChatPage() {
   const retryTimerRef = useRef<number | undefined>(undefined)
 
   const isAnonymous = user?.isAnonymous ?? true
-  const guestLimitBlocked = isAnonymous && guestLimitReached
-  const showRemaining = isAnonymous && remaining !== null && remaining <= 3
+  const selectorVisible = LOCAL_EXPERIMENT && isAnonymous
+  const activeProvider = selectorVisible ? provider : 'gemini'
+  const guestLimitBlocked = activeProvider === 'gemini' && isAnonymous && guestLimitReached
+  const showRemaining = activeProvider === 'gemini' && isAnonymous && remaining !== null && remaining <= 3
 
   useEffect(() => {
     activeChatRef.current = activeChat
@@ -479,7 +490,7 @@ export default function ChatPage() {
     )
     totalTimer = window.setTimeout(
       () => abortForTimeout('overall'),
-      TOTAL_TIMEOUT_MS,
+      snapshot.provider === 'local' ? 190_000 : TOTAL_TIMEOUT_MS,
     )
 
     function updateAssistantMessage(content: string) {
@@ -556,27 +567,28 @@ export default function ChatPage() {
     }
 
     try {
-      let idToken: string
-      try {
-        idToken = await getChatIdToken()
-      } catch (reason) {
-        throw {
-          kind: 'auth',
-          auth: classifyAuthFailure(reason),
-        } satisfies ChatErrorState
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
       }
+      if (snapshot.provider === 'gemini') {
+        try {
+          headers.Authorization = `Bearer ${await getChatIdToken()}`
+        } catch (reason) {
+          throw { kind: 'auth', auth: classifyAuthFailure(reason) } satisfies ChatErrorState
+        }
+      }
+      const url = snapshot.provider === 'local'
+        ? `${LOCAL_API_URL}?locale=${settings.language}`
+        : API_URL
 
-      const response = await fetch(API_URL, {
+      const response = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers,
         signal: controller.signal,
         body: JSON.stringify({
           message: text,
-          history: buildChatHistory(previousMessages),
+          history: LOCAL_EXPERIMENT && snapshot.provider === 'gemini' ? [] : buildChatHistory(previousMessages),
           response_language: settings.responseLanguage,
         }),
       })
@@ -778,6 +790,7 @@ export default function ChatPage() {
     smoothScrollRef.current = true
 
     const snapshot: ChatRequestSnapshot = {
+      provider: activeProvider,
       text,
       rawText: input,
       previousMessages,
@@ -802,7 +815,7 @@ export default function ChatPage() {
 
   async function retryLastRequest() {
     const snapshot = lastRequestRef.current
-    if (!snapshot || loading || retryLocked || guestLimitBlocked) return
+    if (!snapshot || loading || retryLocked || guestLimitBlocked || snapshot.provider !== activeProvider) return
     stickRef.current = true
     smoothScrollRef.current = true
     await requestAnswer(snapshot, false)
@@ -921,6 +934,24 @@ export default function ChatPage() {
       </div>
 
       <div className="composer-area">
+        {selectorVisible && (
+          <div className="local-model-controls">
+            <label>
+              {localLabels[settings.language].provider}
+              <select value={activeProvider} disabled={loading} onChange={(event) => {
+                setProvider(event.target.value === 'local' ? 'local' : 'gemini')
+                setCanRetry(false)
+                setError(null)
+                clearRetryLock()
+                lastRequestRef.current = null
+              }}>
+                <option value="gemini">Gemini</option>
+                <option value="local">Yanka LLM — Experimental</option>
+              </select>
+            </label>
+            {activeProvider === 'local' && <p>{localLabels[settings.language].warning}</p>}
+          </div>
+        )}
         <button
           type="button"
           className={`scroll-down-button ${showJump && activeChat.messages.length > 0 ? 'visible' : ''}`}
