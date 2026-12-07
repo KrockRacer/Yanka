@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from app.api.routes.account import router as account_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.chat import sse_event
+from app.api.routes.local_chat import router as local_chat_router
 from app.api.routes.mail import router as mail_router
 from app.core.auth import ChatLimitError, get_limit_store
 from app.core.config import settings
@@ -100,3 +101,5 @@ async def health() -> dict[str, str]:
 app.include_router(chat_router, prefix="/api/v1")
 app.include_router(account_router, prefix="/api/v1")
 app.include_router(mail_router, prefix="/api/v1")
+if settings.app_env == "development" and settings.local_llm_enabled:
+    app.include_router(local_chat_router, prefix="/api/v1")
