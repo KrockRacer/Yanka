@@ -2,9 +2,10 @@
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from app.knowledge.models import Citation
-from app.knowledge.retrieval import KnowledgeResult, Passage
+from app.knowledge.retrieval import KnowledgeResult, Passage, _matching_order
 from app.providers.local_llm import LocalLLMProvider
 
 NO_EVIDENCE = "У знойдзеных матэрыялах няма дастатковага пацвярджэння для адказу."
@@ -22,6 +23,9 @@ WORDS = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
 STOP = frozenset(["што", "хто", "якая", "які", "якія", "якое", "калі", "колькі", "паводле", "крыніцы", "матэрыялу", "фрагмента", "пытання", "чаму"])
 MAX_CONTEXT = 4600
 MAX_CANDIDATES = 5
+EvidenceStrategy = Literal["qwen", "lexical", "bm25", "threshold", "verified", "hybrid"]
+PAGE_QUERY = re.compile(r"старонк|страниц|\bISBN\b", re.IGNORECASE)
+TEXTBOOK_NAME = re.compile(r"(?:назв\w*|загалов\w*).{0,55}(?:падручнік|учебник)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,7 @@ def _answer(found: tuple[Citation, ...], item: Evidence, method: str) -> Grounde
 
 async def grounded_answer(
     question: str, knowledge: KnowledgeResult, provider: LocalLLMProvider | None,
+    *, strategy: EvidenceStrategy = "qwen",
 ) -> GroundedAnswer:
     """Trusted KnowledgeResult must come from the server, never the user message."""
     found = knowledge.sources()
@@ -107,12 +112,38 @@ async def grounded_answer(
                 return _answer(found, Evidence(1, source, text), "server_quote")
         return GroundedAnswer(NO_EVIDENCE, found)
 
-    candidates = select_candidates(question, knowledge) if provider is not None else ()
+    if provider is None and strategy in {"qwen", "verified", "hybrid"}:
+        return GroundedAnswer(NO_EVIDENCE, found)
+    candidates = select_candidates(question, knowledge)
+    if strategy in {"threshold", "hybrid"}:
+        terms = _terms(question)
+        candidates = tuple(
+            item for item in candidates
+            if len(terms & _terms(item.text)) >= min(len(terms), 2) and terms
+            and (not PAGE_QUERY.search(question) or item.source.printed_page is not None)
+            and (not TEXTBOOK_NAME.search(question) or item.source.kind == "textbook")
+        )
     if candidates:
+        if strategy in {"lexical", "threshold"}:
+            return _answer(found, candidates[0], "selected_quote")
+        if strategy == "bm25":
+            terms = tuple(sorted(_terms(question)))
+            if terms:
+                indices = _matching_order(
+                    [Passage(item.source, "", item.text) for item in candidates], terms,
+                )
+                if indices:
+                    return _answer(found, candidates[indices[0]], "selected_quote")
+            return GroundedAnswer(NO_EVIDENCE, found)
+        assert provider is not None
         selected = await provider.select_evidence(question, [
             {"id": item.id, "text": item.text} for item in candidates
         ])
         for item in candidates:
             if type(selected) is int and item.id == selected:
+                if strategy in {"verified", "hybrid"} and await provider.select_evidence(
+                    question, [{"id": item.id, "text": item.text}], verify=True,
+                ) != item.id:
+                    break
                 return _answer(found, item, "selected_quote")
     return GroundedAnswer(NO_EVIDENCE, found)
