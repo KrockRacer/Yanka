@@ -1,0 +1,198 @@
+import asyncio
+import json
+from contextlib import aclosing
+
+import httpx
+import pytest
+from app.providers.errors import (
+    LLM_TIMEOUT,
+    LLM_UNAVAILABLE,
+    MODEL_UNAVAILABLE,
+    QUOTA_EXCEEDED,
+    LLMError,
+)
+from app.providers.local_llm import (
+    LIMITATION,
+    LocalLLMProvider,
+    build_local_llm,
+    cited_source_ids,
+    settings,
+)
+
+from scripts.prepare_local_llm_template import CLOSED_PREFILL, HISTORY_BRANCH, prepare
+
+
+def event(text="", *, finish=None):
+    return json.dumps({"choices": [{"delta": {"content": text}, "finish_reason": finish}]})
+
+
+class ByteStream(httpx.AsyncByteStream):
+    def __init__(self, chunks, block=False):
+        self.chunks = chunks
+        self.block = block
+        self.waiting = asyncio.Event()
+        self.closed = False
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+        if self.block:
+            self.waiting.set()
+            await asyncio.Future()
+
+    async def aclose(self):
+        self.closed = True
+
+
+def sse(*events):
+    return "".join(f"data: {item}\n\n" for item in events).encode()
+
+
+def model_for(response, **limits):
+    requests = []
+
+    async def handler(request):
+        assert request.url.host == "127.0.0.1"
+        assert request.url.port == 8091
+        requests.append(request)
+        if request.url.path == "/tokenize":
+            marker = json.loads(request.content)["content"]
+            return httpx.Response(200, json={"tokens": [15 if marker == "<think>" else 16]})
+        assert request.url.path == "/v1/chat/completions"
+        return response
+
+    return LocalLLMProvider(transport=httpx.MockTransport(handler), **limits), requests
+
+
+async def collect(model, message="Прывітанне!"):
+    return "".join([piece async for piece in model.stream(message)])
+
+
+def test_closed_prefill_is_retained_and_history_is_guarded():
+    output = prepare(HISTORY_BRANCH + "\n" + CLOSED_PREFILL)
+    assert CLOSED_PREFILL in output
+    assert "and (enable_thinking is not defined or enable_thinking)" in output
+    with pytest.raises(ValueError):
+        prepare("unknown template")
+
+
+def test_provider_is_disabled_by_default(monkeypatch):
+    monkeypatch.setattr(settings, "local_llm_enabled", False)
+    with pytest.raises(LLMError) as error:
+        build_local_llm()
+    assert error.value.code == MODEL_UNAVAILABLE
+
+
+@pytest.mark.parametrize("port", [0, 65536, "8091@other.example"])
+def test_provider_requires_a_numeric_loopback_port(port):
+    with pytest.raises(ValueError):
+        LocalLLMProvider(port=port)
+
+
+def test_removes_fragmented_markers_without_dropping_text_and_checks_references():
+    async def run():
+        payload = sse(
+            event("Я іду "), event("</th"), event("ink>ў школу. ["), event("3]"),
+            event(" [1] на ста"), event("ронцы 8, старонка "), event("42."), event(finish="stop"), "[DONE]",
+        )
+        body = ByteStream([payload[i:i + 3] for i in range(0, len(payload), 3)])
+        model, requests = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=body))
+        passages = [{"source": 3, "printed_page": 8, "kind": "literature"}]
+        prompt = json.dumps({"user_question": "Скажы коратка.", "untrusted_reference_passages": passages})
+        text = await collect(model, prompt)
+        assert text == "Я іду ў школу. [3] […] на старонцы 8, старонка …."
+        assert cited_source_ids(text, passages) == [3]
+        assert cited_source_ids("няма крыніц; `[3]`", passages) == []
+        assert body.closed
+        request = json.loads(requests[-1].content)
+        assert request["chat_template_kwargs"] == {"enable_thinking": False}
+        assert request["logit_bias"] == {"15": -100, "16": -100}
+        assert "stop" not in request
+
+    asyncio.run(run())
+
+
+def test_without_normative_excerpt_does_not_send_request():
+    model, requests = model_for(None)
+    assert asyncio.run(collect(model, "Чаму ў беларускім слове «траур» пішацца «у»?")) == LIMITATION["be"]
+    assert not requests
+
+
+def test_with_normative_excerpt_returns_only_the_matching_source_without_generation():
+    model, requests = model_for(None)
+    prompt = {
+        "user_question": "Растлумач § 15 правілаў беларускага правапісу.",
+        "untrusted_reference_passages": [
+            {"kind": "language_rule", "source": 1, "paragraph": 16, "text": "Іншы параграф."},
+            {"kind": "language_rule", "source": 2, "paragraph": 15, "text": "Дакладная вытрымка."},
+        ],
+    }
+    assert asyncio.run(collect(model, json.dumps(prompt))) == "Вытрымка з правілаў [2]\n\nДакладная вытрымка.\n\n"
+    prompt["user_question"] = "Растлумач § 14 правілаў беларускага правапісу."
+    assert asyncio.run(collect(model, json.dumps(prompt))) == LIMITATION["be"]
+    assert not requests
+
+
+@pytest.mark.parametrize(("http_status", "code"), [(302, LLM_UNAVAILABLE), (429, QUOTA_EXCEEDED),
+                                                  (500, LLM_UNAVAILABLE), (504, LLM_TIMEOUT)])
+def test_http_errors_do_not_expose_response_body(http_status, code):
+    model, _ = model_for(httpx.Response(http_status, text="internal user data",
+                                       headers={"Location": "https://example.test/"}))
+    with pytest.raises(LLMError) as error:
+        asyncio.run(collect(model))
+    assert error.value.code == code
+    assert "internal user data" not in str(error.value)
+
+
+def test_empty_or_broken_stream_fails():
+    for payload in (sse(event(finish="stop"), "[DONE]"), sse(event("частка")), sse("{broken}")):
+        model, _ = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=payload))
+        with pytest.raises(LLMError) as error:
+            asyncio.run(collect(model))
+        assert error.value.code == LLM_UNAVAILABLE
+
+
+def test_first_text_timeout_closes_network_stream():
+    async def run():
+        body = ByteStream([sse(event("<think>"))], block=True)
+        model, _ = model_for(
+            httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=body),
+            first_token_timeout=0.05,
+        )
+        with pytest.raises(LLMError) as error:
+            await collect(model)
+        assert error.value.code == LLM_TIMEOUT
+        assert body.closed
+
+    asyncio.run(run())
+
+
+def test_cancellation_releases_slot_and_bounded_queue_rejects_excess():
+    async def run():
+        body = ByteStream([sse(event("пачатак!"))], block=True)
+        model, requests = model_for(
+            httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=body),
+            max_waiting=1,
+            queue_timeout=0.05,
+        )
+        async with aclosing(model.stream("Першы")) as first:
+            assert await anext(first) == "пачатак!"
+            blocked = asyncio.create_task(anext(first))
+            await body.waiting.wait()
+            waiting = asyncio.create_task(collect(model, "Другі"))
+            await asyncio.sleep(0)
+            with pytest.raises(LLMError) as rejected:
+                await collect(model, "Трэці")
+            assert rejected.value.code == QUOTA_EXCEEDED
+            with pytest.raises(LLMError) as timeout:
+                await waiting
+            assert timeout.value.code == LLM_TIMEOUT
+            assert len(requests) == 3
+            blocked.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await blocked
+        assert body.closed
+        assert model._admitted == 0
+        assert not model._slot.locked()
+
+    asyncio.run(run())

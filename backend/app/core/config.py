@@ -76,6 +76,15 @@ class Settings(BaseSettings):
     llm_breaker_threshold: int = Field(default=3, ge=1)
     llm_breaker_window_seconds: float = Field(default=60.0, gt=0)
 
+    # Experimental local generator. The public chat still builds Gemini.
+    local_llm_enabled: bool = False
+    local_llm_port: int = Field(default=8091, ge=1, le=65535)
+    local_llm_max_waiting: int = Field(default=2, ge=0, le=8)
+    local_llm_queue_timeout: float = Field(default=10, gt=0)
+    local_llm_first_token_timeout: float = Field(default=45, gt=0)
+    local_llm_request_timeout: float = Field(default=180, gt=0)
+    local_llm_max_tokens: int = Field(default=384, ge=1, le=2048)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
