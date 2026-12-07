@@ -167,6 +167,75 @@ def test_first_text_timeout_closes_network_stream():
     asyncio.run(run())
 
 
+def test_full_request_deadline_applies_after_first_text():
+    async def run():
+        body = ByteStream([sse(event("Першы фрагмент."))], block=True)
+        model, _ = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=body),
+                             first_token_timeout=1, request_timeout=0.05)
+        async with aclosing(model.stream("Прывітанне")) as response:
+            assert await anext(response) == "Першы фрагмент."
+            with pytest.raises(LLMError) as error:
+                await anext(response)
+            assert error.value.code == LLM_TIMEOUT
+        assert body.closed and not model._slot.locked()
+
+    asyncio.run(run())
+
+
+def test_full_deadline_also_limits_time_in_queue():
+    async def run():
+        model, requests = model_for(None, queue_timeout=1, request_timeout=0.03)
+        async with model._slot:
+            with pytest.raises(LLMError) as error:
+                await collect(model)
+        assert error.value.code == LLM_TIMEOUT
+        assert not requests
+        assert model._admitted == 0
+
+    asyncio.run(run())
+
+
+def test_network_error_and_concurrent_requests_have_independent_payloads():
+    async def run():
+        payloads = []
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def handler(request):
+            body = json.loads(request.content)
+            if request.url.path == "/tokenize":
+                return httpx.Response(200, json={"tokens": [123]})
+            messages = body["messages"]
+            payloads.append(messages)
+            assert body["cache_prompt"] is False
+            if len(payloads) == 1:
+                entered.set()
+                await release.wait()
+                raise httpx.ReadError("hidden transport diagnostics")
+            return httpx.Response(200, headers={"Content-Type": "text/event-stream"},
+                                  content=sse(event("Другі адказ"), event(finish="stop"), "[DONE]"))
+
+        model = LocalLLMProvider(transport=httpx.MockTransport(handler))
+        async def collect_history(message, history):
+            return "".join([piece async for piece in model.stream(message, history)])
+
+        first = asyncio.create_task(collect_history("Першы", [{"role": "user", "content": "Першае мінулае"}]))
+        await entered.wait()
+        second = asyncio.create_task(collect_history("Другі", [{"role": "user", "content": "Другое мінулае"}]))
+        await asyncio.sleep(0)
+        assert len(payloads) == 1
+        release.set()
+        with pytest.raises(LLMError) as error:
+            await first
+        assert error.value.code == LLM_UNAVAILABLE
+        assert "hidden transport diagnostics" not in str(error.value)
+        assert await second == "Другі адказ"
+        assert payloads[1][1]["content"] == "Другое мінулае"
+        assert all("Перша" not in entry["content"] for entry in payloads[1])
+
+    asyncio.run(run())
+
+
 def test_cancellation_releases_slot_and_bounded_queue_rejects_excess():
     async def run():
         body = ByteStream([sse(event("пачатак!"))], block=True)
