@@ -1,5 +1,9 @@
 # Yanka LLM
 
+## 1.4 — Адаптация
+
+См. [исправления и эксперименты генерации](YANKA_LLM_ADAPTATION.md), [тренировочный запуск](YANKA_LLM_TRAINING.md), [датасет](YANKA_DATASET.md), [сведения о материалах](YANKA_DATASET_SOURCES.md) и [условия перехода к production](YANKA_LLM_PRODUCTION_PLAN.md).
+
 ## 1.3 — Локальный чат
 
 Ветка получила отдельный dev-маршрут с SSE, выбор модели в существующем чате и серверный отбор источников. Архитектура и запуск описаны в [YANKA_LLM_INTEGRATION.md](YANKA_LLM_INTEGRATION.md), калибровка и оценка — в [YANKA_LLM_BENCHMARK.md](YANKA_LLM_BENCHMARK.md), работа с данными для следующего этапа — в [YANKA_LLM_ADAPTATION_PLAN.md](YANKA_LLM_ADAPTATION_PLAN.md).

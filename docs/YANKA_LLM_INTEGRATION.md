@@ -62,3 +62,13 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 | `LOCAL_LLM_MAX_WAITING`, `LOCAL_LLM_QUEUE_TIMEOUT` | Два запроса могут ждать слот до 10 секунд. |
 | `LOCAL_LLM_FIRST_TOKEN_TIMEOUT`, `LOCAL_LLM_REQUEST_TIMEOUT` | До 45 секунд на первый фрагмент после начала генерации и до 180 секунд на запрос вместе с ожиданием. |
 | `LOCAL_LLM_MAX_TOKENS` | Верхний предел генерации, по умолчанию 384. |
+
+## Сравнение с адаптированными весами 1.4
+
+Для сравнения в том же процессе llama.cpp добавить `--lora D:/Project/Yanka/backups/yanka-adaptation/pilot-r4-100-fused.gguf --lora-init-without-apply`. Чтобы задать базовый профиль по умолчанию на уровне llama.cpp, выполнить команду один раз после его запуска:
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:8093/lora-adapters' -Method Post -ContentType 'application/json' -Body '[{"id":0,"scale":0.0}]'
+```
+
+В терминале FastAPI до запуска выставить `LOCAL_LLM_ADAPTED_ENABLED=true`. В терминале Vite — `VITE_LOCAL_LLM_ADAPTED_ENABLED=true`. Вместе с прежними флагами в гостевом чате будут доступны Gemini, **Yanka LLM 1.3 — Base** и **Yanka LLM 1.4 — Adapted**. Base использует исходные веса, оба локальных варианта работают с текущим поиском и защитой потока. Сервер передаёт масштаб 0 или 1 в каждом запросе и использует общую очередь. Оба флага сравнения выключены по умолчанию.
