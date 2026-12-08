@@ -61,6 +61,16 @@ def test_spelling_router_leaves_unrelated_questions_alone(question):
     assert route_language(question) is None
 
 
+def test_full_local_paragraph_uses_the_indexed_body(index):
+    query = route_language("Прывядзі § 23 Правілаў беларускай арфаграфіі і пунктуацыі даслоўна.")
+    assert query is not None
+    result = asyncio.run(LanguageRulesProvider(index).lookup(query, full_paragraph=True))
+    with closing(sqlite3.connect(index)) as database:
+        body = database.execute("SELECT body FROM rules WHERE number=23").fetchone()[0]
+    assert len(body) > 7200
+    assert result.passages[0].text == body
+
+
 def test_import_preserves_structure_is_idempotent_and_checks_integrity(index, tmp_path):
     original_mtime = index.stat().st_mtime_ns
     assert not import_rules(SNAPSHOT / "law-420z.txt", SNAPSHOT / "manifest.json", index)

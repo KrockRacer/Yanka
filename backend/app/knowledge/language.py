@@ -148,7 +148,7 @@ class LanguageRulesProvider:
         self.path = Path(path)
         self._slots = asyncio.Semaphore(2)
 
-    def _find(self, query: LanguageQuery) -> list[Article]:
+    def _find(self, query: LanguageQuery, *, full_paragraph: bool = False) -> list[Article]:
         try:
             with closing(_open_database(self.path)) as db:
                 metadata = dict(db.execute("SELECT key, value FROM metadata"))
@@ -166,7 +166,9 @@ class LanguageRulesProvider:
                     row = db.execute("SELECT title, body FROM rules WHERE number=?", (number,)).fetchone()
                     if row is None:
                         continue
-                    text = _excerpt(db, number, row["body"], budget, query)
+                    text = row["body"] if full_paragraph and len(numbers) == 1 else (
+                        _excerpt(db, number, row["body"], budget, query)
+                    )
                     if len(text.strip()) < 32:
                         continue
                     result.append(Article(
@@ -186,16 +188,16 @@ class LanguageRulesProvider:
         query = route_language(normalize(topic))
         return await self.search(query) if query else []
 
-    async def search(self, query: LanguageQuery) -> list[Article]:
+    async def search(self, query: LanguageQuery, *, full_paragraph: bool = False) -> list[Article]:
         async with self._slots:
-            return await asyncio.to_thread(self._find, query)
+            return await asyncio.to_thread(self._find, query, full_paragraph=full_paragraph)
 
-    async def lookup(self, query: LanguageQuery) -> KnowledgeResult:
+    async def lookup(self, query: LanguageQuery, *, full_paragraph: bool = False) -> KnowledgeResult:
         if not (query.paragraphs or query.keywords or query.exact_words):
             return KnowledgeResult("no_results", source_kind="language_rule")
         try:
             async with asyncio.timeout(1.0):
-                articles = await self.search(query)
+                articles = await self.search(query, full_paragraph=full_paragraph)
         except (SourceUnavailable, TimeoutError):
             return KnowledgeResult("unavailable", source_kind="language_rule")
         passages = tuple(

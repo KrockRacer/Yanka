@@ -96,3 +96,44 @@ def test_local_no_evidence_is_localized(local_client):
     response = local_client.post(URL + "?locale=en", json={"message": "Who wrote the unknown text?"})
     assert local_chat.NO_EVIDENCE_TEXT["en"] in response.text
     assert NO_EVIDENCE not in response.text
+
+
+def test_heritage_word_is_distinct_from_the_poem(local_client, monkeypatch):
+    response = local_client.post(URL, json={"message": "Что такое спадчына"})
+    assert "heritage_clarification" in response.text and "верш Янкі Купалы" in response.text
+    choice = local_client.post(URL, json={"message": "значение слова", "history": [
+        {"role": "assistant", "content": local_chat.LOCAL_REPLIES["heritage_clarification"]["be"]},
+    ]})
+    assert "heritage_definition" in choice.text
+
+    monkeypatch.setattr(local_chat.settings, "education_enabled", True)
+    poem = Citation("Спадчына", "https://example.test/1", "https://example.test/2", "1922", "",
+                    kind="literary_work", subject="belarusian_literature")
+
+    async def lookup(plan):
+        assert plan.education_query and plan.education_query.subject == "belarusian_literature"
+        return KnowledgeResult("found", (Passage(poem, "", "Ад прадзедаў спакон вякоў"),), "education", "found")
+
+    monkeypatch.setattr(local_chat, "_lookup_knowledge", lookup)
+    quoted = local_client.post(URL, json={"message": "Прывядзі першую страфу верша «Спадчына»."})
+    assert "Ад прадзедаў спакон вякоў [1]" in quoted.text and '"education_status": "found"' in quoted.text
+
+
+def test_current_minister_requires_current_evidence(local_client, monkeypatch):
+    monkeypatch.setattr(local_chat, "build_local_llm", lambda: pytest.fail("No generator expected"))
+    response = local_client.post(URL + "?locale=ru", json={"message": "Кто министр образования РБ"})
+    assert "current_source_required" in response.text and "официального источника" in response.text
+
+
+def test_repetition_is_an_explicit_incomplete_stream(local_client, monkeypatch):
+    from app.providers.errors import LLM_REPETITION
+
+    class Repeats:
+        async def stream(self, *args, **kwargs):
+            yield "Пачатак"
+            raise LLMError(LLM_REPETITION)
+
+    monkeypatch.setattr(local_chat, "build_local_llm", Repeats)
+    response = local_client.post(URL, json={"message": "Прывітанне!"})
+    assert "Пачатак" in response.text and 'event: error' in response.text
+    assert "Адказ перапынены" in response.text and 'event: done' not in response.text

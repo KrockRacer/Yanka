@@ -22,10 +22,27 @@ BOUNDARY = re.compile(r"(?<!\b[А-ЯІЎЁA-Z])(?<!\bгг)(?<!\bст)(?<=[.!?])\
 WORDS = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
 STOP = frozenset(["што", "хто", "якая", "які", "якія", "якое", "калі", "колькі", "паводле", "крыніцы", "матэрыялу", "фрагмента", "пытання", "чаму"])
 MAX_CONTEXT = 4600
+MAX_DIRECT_QUOTE = 32000
 MAX_CANDIDATES = 5
-EvidenceStrategy = Literal["qwen", "lexical", "bm25", "threshold", "verified", "hybrid"]
+EvidenceStrategy = Literal["qwen", "lexical", "bm25", "threshold", "verified", "hybrid", "adaptation"]
 PAGE_QUERY = re.compile(r"старонк|страниц|\bISBN\b", re.IGNORECASE)
 TEXTBOOK_NAME = re.compile(r"(?:назв\w*|загалов\w*).{0,55}(?:падручнік|учебник)", re.IGNORECASE)
+QUANTITY = re.compile(r"^(?:колькі|сколько)\s+(?P<subject>[^?.,]{3,48})", re.IGNORECASE)
+YEAR_QUESTION = re.compile(r"\b(?:[увў]\s+як[іо]м\s+годзе|в\s+каком\s+году|у якім стагоддзі)\b", re.IGNORECASE)
+DEFINITION = re.compile(r"^(?:што такое|что такое|what is)\b", re.IGNORECASE)
+QUOTE = re.compile(r"^(?:прывядзі|працытуй|пакажы|процитируй|приведи|покажи)\b", re.IGNORECASE)
+STANZA = re.compile(r"\b(?:перш\w*|перв\w*)\s+(?:страф\w*|строф\w*|рад\w*|строк\w*)", re.IGNORECASE)
+SEARCH_TERMS = {
+    "скорин": "скары", "франци": "франц", "евфро": "еўфра", "корот": "карат",
+    "любли": "люблі", "гродн": "гродз", "неман": "нёман", "замок": "замак",
+    "родил": "нарад", "нарад": "нарад", "профе": "прафе", "докто": "докта",
+    "года": "год", "году": "год", "годы": "год", "годзе": "год",
+}
+QUESTION_WORDS = STOP | frozenset({
+    "вопрос", "якім", "якого", "какой", "какая", "какое", "какие", "каком", "каких",
+    "што", "где", "дзе", "указаны", "назаві", "назови", "артыкул", "статья",
+    "статье", "пададзенай", "прыведзены", "сказано", "годзе", "году", "год",
+})
 
 
 @dataclass(frozen=True)
@@ -93,6 +110,53 @@ def _answer(found: tuple[Citation, ...], item: Evidence, method: str) -> Grounde
     return GroundedAnswer(f"{item.text} [1]", found, (item.source,), (item,), method)
 
 
+def _search_terms(text: str) -> set[str]:
+    return {
+        SEARCH_TERMS.get(word[:5], word[:5]) for word in WORDS.findall(text.casefold())
+        if word not in QUESTION_WORDS
+    }
+
+
+def _quantity_supported(question: str, text: str) -> bool:
+    match = QUANTITY.match(question)
+    if not match:
+        return True
+    # A nearby year or a number about another subject cannot answer a count question.
+    subject = next(iter(WORDS.finditer(match["subject"])), None)
+    if subject is None:
+        return False
+    term = _search_terms(subject[0])
+    return any(
+        term & _search_terms(f"{count[1] or ''} {count[2] or ''}")
+        for count in re.finditer(r"(?<!\d)([а-яіўё]+)\s+\d{1,3}\b|(?<!\d)\d{1,3}\s+([а-яіўё]+)\b",
+                                 text.casefold())
+    )
+
+
+def _adaptation_candidate(question: str, knowledge: KnowledgeResult) -> Evidence | None:
+    terms = _search_terms(question)
+    candidates = []
+    for passage in knowledge.passages:
+        for text in _blocks(passage):
+            if len(text) > MAX_CONTEXT or not _quantity_supported(question, text):
+                continue
+            source = passage.source
+            if PAGE_QUERY.search(question) and source.printed_page is None:
+                continue
+            if TEXTBOOK_NAME.search(question) and source.kind != "textbook":
+                continue
+            if YEAR_QUESTION.search(question) and not re.search(r"\b\d{3,4}\b", text):
+                continue
+            title_hits = terms & _search_terms(source.title)
+            body_hits = terms & _search_terms(text)
+            if source.kind == "literary_work" and QUOTE.match(question) and STANZA.search(question) and title_hits:
+                return Evidence(1, source, text)
+            definition = DEFINITION.match(question) and title_hits and re.search(r"\s(?:—|гэта)\s", text)
+            if len(body_hits) >= min(2, len(terms)) and body_hits or definition:
+                candidates.append((len(body_hits), len(title_hits), Evidence(1, source, text)))
+    return max(candidates, key=lambda item: item[:2])[2] if candidates else None
+
+
 async def grounded_answer(
     question: str, knowledge: KnowledgeResult, provider: LocalLLMProvider | None,
     *, strategy: EvidenceStrategy = "qwen",
@@ -108,9 +172,14 @@ async def grounded_answer(
         ))
         if len(paragraphs) == 1:
             source, text = paragraphs[0]
-            if len(text) <= MAX_CONTEXT:
+            limit = MAX_DIRECT_QUOTE if strategy == "adaptation" else MAX_CONTEXT
+            if len(text) <= limit:
                 return _answer(found, Evidence(1, source, text), "server_quote")
         return GroundedAnswer(NO_EVIDENCE, found)
+
+    if strategy == "adaptation":
+        candidate = _adaptation_candidate(question, knowledge)
+        return _answer(found, candidate, "selected_quote") if candidate else GroundedAnswer(NO_EVIDENCE, found)
 
     if provider is None and strategy in {"qwen", "verified", "hybrid"}:
         return GroundedAnswer(NO_EVIDENCE, found)

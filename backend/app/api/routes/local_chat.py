@@ -21,8 +21,16 @@ from app.api.routes.chat import (
 )
 from app.core.config import settings
 from app.knowledge.grounded import NO_EVIDENCE, grounded_answer
-from app.knowledge.language_query import ambiguous_paragraph, local_paragraph_question
-from app.providers.errors import LLM_TIMEOUT, LLMError
+from app.knowledge.language_query import local_paragraph_question
+from app.knowledge.local_routing import (
+    LOCAL_REPLIES,
+    adapt_search,
+    direct_paragraph_query,
+    direct_reply,
+    heritage_followup,
+)
+from app.knowledge.service import language_provider
+from app.providers.errors import LLM_INCOMPLETE, LLM_REPETITION, LLM_TIMEOUT, LLMError
 from app.providers.local_llm import build_local_llm
 
 router = APIRouter(prefix="/experimental/local/chat", tags=["local-experiment"])
@@ -74,19 +82,36 @@ NO_EVIDENCE_TEXT = {
     "ru": "В найденных материалах нет достаточного подтверждения для ответа.",
     "en": "The retrieved materials do not contain enough evidence to answer.",
 }
+INCOMPLETE_TEXT = {
+    LLM_REPETITION: {
+        "be": "Мадэль пачала паўтарацца. Адказ перапынены.",
+        "ru": "Модель начала повторяться. Ответ остановлен.",
+        "en": "The model started repeating itself. The response was stopped.",
+    },
+    LLM_INCOMPLETE: {
+        "be": "Адказ перапынены праз абмежаванне даўжыні.",
+        "ru": "Ответ остановлен из-за ограничения длины.",
+        "en": "The response reached its length limit.",
+    },
+}
 
 
 async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
-    message = request.message.strip()
     history = local_history(request)
+    message = heritage_followup(request.message.strip(), history)
     routed_message = local_paragraph_question(message)
-    plan = _chat_plan(routed_message, history)
+    plan = adapt_search(_chat_plan(routed_message, history), message,
+                        education=settings.education_enabled, wikipedia=settings.knowledge_enabled)
     clarify = _clarification(plan, request.response_language)
+    direct = direct_reply(message)
     metadata = {"status": "ok", "provider": "local"}
     yield sse_event("status", {"status": "thinking"})
     try:
         async with asyncio.timeout(settings.local_llm_request_timeout):
-            if clarify:
+            if direct:
+                metadata["answer_mode"] = direct
+                yield sse_event("token", {"text": LOCAL_REPLIES[direct][locale]})
+            elif clarify:
                 metadata["answer_mode"] = "clarification"
                 yield sse_event("token", {"text": clarify})
             elif (
@@ -96,12 +121,13 @@ async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
                 searching = ("searching_education" if plan.education_query else
                              "searching_language" if plan.language_query else "searching")
                 yield sse_event("status", {"status": searching})
-                knowledge = await _lookup_knowledge(plan)
+                paragraph = direct_paragraph_query(message, routed_message, plan)
+                if paragraph and plan.language_query is not None:
+                    knowledge = await language_provider().lookup(plan.language_query, full_paragraph=True)
+                else:
+                    knowledge = await _lookup_knowledge(plan)
                 yield sse_event("status", {"status": "thinking"})
-                question = message
-                if plan.language_query and plan.language_query.explicit and ambiguous_paragraph(routed_message):
-                    question = f"Пакажы § {plan.language_query.paragraphs[0]}."
-                result = await grounded_answer(question, knowledge, None, strategy="threshold")
+                result = await grounded_answer(paragraph or message, knowledge, None, strategy="adaptation")
                 metadata.update(
                     answer_mode=result.method, education_status=knowledge.education_status,
                     knowledge_status=knowledge.status, knowledge_source=knowledge.source_kind,
@@ -121,7 +147,9 @@ async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
                     async for text in stream:
                         yield sse_event("token", {"text": text})
     except (TimeoutError, LLMError) as error:
-        yield sse_event("error", {"code": error.code if isinstance(error, LLMError) else LLM_TIMEOUT})
+        code = error.code if isinstance(error, LLMError) else LLM_TIMEOUT
+        detail = INCOMPLETE_TEXT.get(code)
+        yield sse_event("error", {"code": code, **({"detail": detail[locale]} if detail else {})})
         return
     yield sse_event("done", metadata)
 
