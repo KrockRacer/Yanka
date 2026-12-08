@@ -112,6 +112,7 @@ def test_heritage_word_is_distinct_from_the_poem(local_client, monkeypatch):
 
     async def lookup(plan):
         assert plan.education_query and plan.education_query.subject == "belarusian_literature"
+        assert plan.education_query.terms == ("спадчын",)
         return KnowledgeResult("found", (Passage(poem, "", "Ад прадзедаў спакон вякоў"),), "education", "found")
 
     monkeypatch.setattr(local_chat, "_lookup_knowledge", lookup)

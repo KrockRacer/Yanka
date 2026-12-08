@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 
 from app.knowledge.education_query import EducationQuery, terms_for
-from app.knowledge.grounded import EXPLICIT_QUOTE
+from app.knowledge.grounded import EXPLICIT_QUOTE, QUOTE, STANZA
 from app.knowledge.language_query import ambiguous_paragraph, normalize
 from app.knowledge.retrieval import SearchPlan
 
@@ -78,13 +78,26 @@ def adapt_search(plan: SearchPlan, question: str, *, education: bool, wikipedia:
     normalized = normalize(question)
     if plan.language_query or plan.education_clarification or plan.clarify_document:
         return plan
-    if LITERARY.search(normalized) and plan.education_query is None:
-        if education:
+    if LITERARY.search(normalized):
+        if not education:
+            return replace(plan, education_disabled=True)
+        query = plan.education_query
+        # Generic words such as "show", "first" and "stanza" are not
+        # part of a poem's title or text. Fetch by its distinctive name.
+        if (
+            QUOTE.match(normalized) and STANZA.search(normalized) and not plan.school_grade
+            and (query is None or query.grade is None and not (
+                query.exercise or query.paragraph or query.title or query.isbn
+            ))
+        ):
+            return replace(plan, topic="education", education_query=EducationQuery(
+                "belarusian_literature", None, ("спадчын",),
+            ))
+        if query is None:
             terms = tuple(dict.fromkeys(("спадчын", *terms_for(question))))
             return replace(plan, topic="education", education_query=EducationQuery(
                 "belarusian_literature", None, terms,
             ))
-        return replace(plan, education_disabled=True)
     if wikipedia and not plan.education_query and FACT.match(normalized):
         lookup = next((title for pattern, title in CANONICAL if pattern.search(normalized)), None)
         if lookup:

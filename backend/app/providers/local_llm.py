@@ -279,7 +279,9 @@ class LocalLLMProvider:
             yield LocalEvent(LIMITATION[response_language], "stop")
             return
         language = "беларуская" if response_language == "be" else "русский"
-        system = LOCAL_SYSTEM.format(language=language) + STYLE_GUIDANCE
+        system = LOCAL_SYSTEM.format(language=language)
+        if settings.local_llm_style_experiment:
+            system += STYLE_GUIDANCE
         if CODE_TASK.match(envelope["user_question"]):
             system += CODE_GUIDANCE
         messages = [

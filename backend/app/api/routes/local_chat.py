@@ -136,6 +136,9 @@ async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
                     confirmed_excerpt_count=len(result.confirmed_excerpts),
                 )
                 answer = NO_EVIDENCE_TEXT[locale] if result.method == "abstain" else result.text
+                if any(source.kind == "literary_work" for source in result.used_sources):
+                    # Preserve the verse line breaks when Markdown renders the quotation.
+                    answer = answer.replace("\n", "  \n")
                 yield sse_event("token", {"text": answer})
             else:
                 metadata["answer_mode"] = "generated"
