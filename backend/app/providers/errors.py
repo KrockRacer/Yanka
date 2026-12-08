@@ -4,6 +4,8 @@ LLM_UNAVAILABLE = "llm_unavailable"
 PROVIDER_AUTH_ERROR = "provider_auth_error"
 LLM_TIMEOUT = "llm_timeout"
 DAILY_CAPACITY_REACHED = "daily_capacity_reached"
+LLM_REPETITION = "llm_repetition"
+LLM_INCOMPLETE = "llm_incomplete"
 
 _MESSAGES = {
     MODEL_UNAVAILABLE: "Модель недоступна. Попробуй ещё раз.",
@@ -12,6 +14,8 @@ _MESSAGES = {
     PROVIDER_AUTH_ERROR: "Сервис временно недоступен. Попробуй позже.",
     LLM_TIMEOUT: "Ответ формируется дольше обычного. Попробуй ещё раз.",
     DAILY_CAPACITY_REACHED: "Дневной лимит сервиса исчерпан. Попробуй позже.",
+    LLM_REPETITION: "Модель начала повторяться. Ответ остановлен.",
+    LLM_INCOMPLETE: "Ответ достиг ограничения длины и остался незавершённым.",
 }
 
 _HTTP_STATUS = {
@@ -21,6 +25,8 @@ _HTTP_STATUS = {
     PROVIDER_AUTH_ERROR: 503,
     LLM_TIMEOUT: 504,
     DAILY_CAPACITY_REACHED: 503,
+    LLM_REPETITION: 503,
+    LLM_INCOMPLETE: 503,
 }
 
 

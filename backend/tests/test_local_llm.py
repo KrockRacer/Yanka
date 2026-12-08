@@ -5,6 +5,8 @@ from contextlib import aclosing
 import httpx
 import pytest
 from app.providers.errors import (
+    LLM_INCOMPLETE,
+    LLM_REPETITION,
     LLM_TIMEOUT,
     LLM_UNAVAILABLE,
     MODEL_UNAVAILABLE,
@@ -150,6 +152,41 @@ def test_empty_or_broken_stream_fails():
         with pytest.raises(LLMError) as error:
             asyncio.run(collect(model))
         assert error.value.code == LLM_UNAVAILABLE
+
+
+def test_repetition_closes_stream_releases_slot_and_does_not_restart():
+    async def run():
+        line = "Вось прыклад коду на C++ для складання двух матрыц:"
+        payload = sse(*(event(part) for _ in range(5) for part in (line[:13], line[13:], "\n\n")))
+        body = ByteStream([payload], block=True)
+        model, requests = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=body))
+        with pytest.raises(LLMError) as error:
+            await asyncio.wait_for(collect(model, "напиши код на c++ сложение матриц"), timeout=2)
+        assert error.value.code == LLM_REPETITION
+        assert body.closed and model._admitted == 0 and not model._slot.locked()
+        assert sum(request.url.path == "/v1/chat/completions" for request in requests) == 1
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(("question", "text"), [
+    ("Напішы верш", "Гары, мая зорка.\n" * 6),
+    ("Пакажы код", "```cpp\n" + "Вось прыклад простага коду.\n" * 6 + "```"),
+    ("Пакажы табліцу", "| Вось прыклад простага тэксту | 1 |\n" * 6),
+    ("Прывядзі спіс", "- Вось прыклад простага тэксту.\n" * 6),
+])
+def test_normal_structured_repetitions_are_preserved(question, text):
+    payload = sse(*(event(char) for char in text), event(finish="stop"), "[DONE]")
+    model, _ = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=ByteStream([payload])))
+    assert asyncio.run(collect(model, question)) == text
+
+
+def test_length_limit_is_a_partial_answer():
+    payload = sse(event("Пачатак адказу"), event(finish="length"), "[DONE]")
+    model, _ = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, stream=ByteStream([payload])))
+    with pytest.raises(LLMError) as error:
+        asyncio.run(collect(model))
+    assert error.value.code == LLM_INCOMPLETE
 
 
 def test_first_text_timeout_closes_network_stream():
