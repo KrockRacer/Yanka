@@ -24,8 +24,11 @@ URL = "/experimental/local/chat/stream"
 
 
 class Provider:
-    async def stream(self, payload, history, *, response_language):
+    async def stream(self, payload, history, *, response_language, adapted=False):
         assert "user_question" in payload
+        if adapted:
+            yield "Профіль адаптацыі"
+            return
         if not history:
             yield "Прывітанне!"
         else:
@@ -40,6 +43,17 @@ def test_local_features_are_bound_to_development_loopback(local_client, monkeypa
     assert local_client.post(URL, json={"message": "Test"}, headers={"Host": "example.test"}).status_code == 404
     monkeypatch.setattr(local_chat.settings, "app_env", "production")
     assert local_client.post(URL, json={"message": "Test"}).status_code == 404
+
+
+def test_adapted_profile_requires_a_separate_flag(local_client, monkeypatch):
+    monkeypatch.setattr(local_chat.settings, "local_llm_adapted_enabled", False)
+    request = {"message": "Прывітанне!"}
+    assert local_client.post(URL + "?profile=adapted", json=request).status_code == 404
+    monkeypatch.setattr(local_chat.settings, "local_llm_adapted_enabled", True)
+    monkeypatch.setattr(local_chat, "build_local_llm", Provider)
+    result = local_client.post(URL + "?profile=adapted", json=request)
+    assert "Профіль адаптацыі" in result.text and '"model_profile": "adapted"' in result.text
+    assert "Прывітанне!" in local_client.post(URL + "?profile=base", json=request).text
 
 
 def test_rejects_large_body_and_wrong_content_type(local_client):

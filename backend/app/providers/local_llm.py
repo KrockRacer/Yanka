@@ -182,7 +182,8 @@ class LocalLLMProvider:
         return self._bias
 
     async def _request(
-        self, messages: list[dict[str, str]], seed: int, *, deadline: float, evidence_selection: bool = False,
+        self, messages: list[dict[str, str]], seed: int, *, deadline: float,
+        evidence_selection: bool = False, adapted: bool = False,
     ) -> AsyncIterator[LocalEvent]:
         pending = ""
         answered = False
@@ -193,6 +194,8 @@ class LocalLLMProvider:
             "temperature": 0, "max_tokens": self._max_tokens, "seed": seed,
             "cache_prompt": False,
         }
+        if settings.local_llm_adapted_enabled:
+            payload["lora"] = [{"id": 0, "scale": float(adapted)}]
         if evidence_selection:
             payload.update(max_tokens=32, response_format={"type": "json_object", "schema": {
                 "type": "object", "properties": {"ids": {
@@ -246,7 +249,7 @@ class LocalLLMProvider:
             raise LLMError(LLM_UNAVAILABLE, transient=True) from None
 
     async def _scheduled_request(
-        self, messages: list[dict[str, str]], seed: int, *, evidence_selection: bool = False,
+        self, messages: list[dict[str, str]], seed: int, *, evidence_selection: bool = False, adapted: bool = False,
     ) -> AsyncIterator[LocalEvent]:
         if self._admitted >= self._max_waiting + 1:
             raise LLMError(QUOTA_EXCEEDED, transient=True)
@@ -261,7 +264,8 @@ class LocalLLMProvider:
                 raise LLMError(LLM_TIMEOUT, transient=True) from None
             try:
                 async with aclosing(
-                    self._request(messages, seed, deadline=deadline, evidence_selection=evidence_selection),
+                    self._request(messages, seed, deadline=deadline, evidence_selection=evidence_selection,
+                                  adapted=adapted),
                 ) as events:
                     async for event in events:
                         yield event
@@ -272,7 +276,7 @@ class LocalLLMProvider:
 
     async def stream_events(
         self, message: str, history: list[dict[str, str]] | None = None, *,
-        response_language: ResponseLanguage = "be", seed: int = 47,
+        response_language: ResponseLanguage = "be", seed: int = 47, adapted: bool = False,
     ) -> AsyncIterator[LocalEvent]:
         envelope = _envelope(message)
         if _normative_passages(envelope) == []:
@@ -289,7 +293,7 @@ class LocalLLMProvider:
             *(history or ()),
             {"role": "user", "content": json.dumps(envelope, ensure_ascii=False)},
         ]
-        async with aclosing(self._scheduled_request(messages, seed)) as events:
+        async with aclosing(self._scheduled_request(messages, seed, adapted=adapted)) as events:
             async for event in events:
                 yield event
 
@@ -330,14 +334,16 @@ class LocalLLMProvider:
 
     async def stream(
         self, message: str, history: list[dict[str, str]] | None = None, *,
-        response_language: ResponseLanguage = "be",
+        response_language: ResponseLanguage = "be", adapted: bool = False,
     ) -> AsyncIterator[str]:
         envelope = _envelope(message)
         guard = None if VERSE.search(envelope["user_question"]) else ProseRepetition()
         code_parts: list[str] | None = [] if CODE_TASK.match(envelope["user_question"]) else None
 
         async def chunks() -> AsyncIterator[str]:
-            async with aclosing(self.stream_events(message, history, response_language=response_language)) as events:
+            async with aclosing(self.stream_events(
+                message, history, response_language=response_language, adapted=adapted,
+            )) as events:
                 async for event in events:
                     if (
                         guard is not None and (event.text or event.finish_reason)

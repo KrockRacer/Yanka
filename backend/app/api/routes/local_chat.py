@@ -96,7 +96,7 @@ INCOMPLETE_TEXT = {
 }
 
 
-async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
+async def local_events(request: ChatRequest, locale: str, *, adapted: bool) -> AsyncIterator[str]:
     history = local_history(request)
     message = heritage_followup(request.message.strip(), history)
     routed_message = local_paragraph_question(message)
@@ -104,7 +104,7 @@ async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
                         education=settings.education_enabled, wikipedia=settings.knowledge_enabled)
     clarify = _clarification(plan, request.response_language)
     direct = direct_reply(message)
-    metadata = {"status": "ok", "provider": "local"}
+    metadata = {"status": "ok", "provider": "local", "model_profile": "adapted" if adapted else "base"}
     yield sse_event("status", {"status": "thinking"})
     try:
         async with asyncio.timeout(settings.local_llm_request_timeout):
@@ -145,7 +145,7 @@ async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
                 # Always build the envelope server-side, including when a user types JSON.
                 payload = json.dumps({"user_question": message, "untrusted_reference_passages": []}, ensure_ascii=False)
                 async with aclosing(build_local_llm().stream(
-                    payload, history, response_language=request.response_language,
+                    payload, history, response_language=request.response_language, adapted=adapted,
                 )) as stream:
                     async for text in stream:
                         yield sse_event("token", {"text": text})
@@ -160,6 +160,9 @@ async def local_events(request: ChatRequest, locale: str) -> AsyncIterator[str]:
 @router.post("/stream")
 async def local_stream(request: Request) -> StreamingResponse:
     require_loopback(request)
+    profile = request.query_params.get("profile", "base")
+    if profile != "base" and (profile != "adapted" or not settings.local_llm_adapted_enabled):
+        raise HTTPException(404)
     chat = await read_chat(request)
     if not chat.message.strip():
         raise HTTPException(422, "Empty local chat message")
@@ -167,6 +170,6 @@ async def local_stream(request: Request) -> StreamingResponse:
     if locale not in NO_EVIDENCE_TEXT:
         locale = chat.response_language
     return StreamingResponse(
-        local_events(chat, locale), media_type="text/event-stream",
+        local_events(chat, locale, adapted=profile == "adapted"), media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

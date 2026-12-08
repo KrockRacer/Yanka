@@ -189,6 +189,19 @@ def test_length_limit_is_a_partial_answer():
     assert error.value.code == LLM_INCOMPLETE
 
 
+@pytest.mark.parametrize(("adapted", "scale"), [(False, 0.0), (True, 1.0)])
+def test_adapter_scale_is_explicit_for_each_request(monkeypatch, adapted, scale):
+    monkeypatch.setattr(settings, "local_llm_adapted_enabled", True)
+    payload = sse(event("Прывітанне!"), event(finish="stop"), "[DONE]")
+    model, requests = model_for(httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=payload))
+
+    async def run():
+        return "".join([piece async for piece in model.stream("Прывітанне!", adapted=adapted)])
+
+    assert asyncio.run(run()) == "Прывітанне!"
+    assert json.loads(requests[-1].content)["lora"] == [{"id": 0, "scale": scale}]
+
+
 def test_first_text_timeout_closes_network_stream():
     async def run():
         body = ByteStream([sse(event("<think>"))], block=True)

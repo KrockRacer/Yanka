@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     # Experimental local generator. The public chat still builds Gemini.
     local_llm_enabled: bool = False
     local_llm_style_experiment: bool = False
+    local_llm_adapted_enabled: bool = False
     local_llm_port: int = Field(default=8091, ge=1, le=65535)
     local_llm_max_waiting: int = Field(default=2, ge=0, le=8)
     local_llm_queue_timeout: float = Field(default=10, gt=0)

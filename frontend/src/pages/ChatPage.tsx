@@ -24,6 +24,7 @@ import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/typ
 const API_URL = '/api/v1/chat/stream'
 const LOCAL_API_URL = '/api/v1/experimental/local/chat/stream'
 const LOCAL_EXPERIMENT = import.meta.env.DEV && import.meta.env.VITE_LOCAL_LLM_ENABLED === 'true'
+const ADAPTED_EXPERIMENT = LOCAL_EXPERIMENT && import.meta.env.VITE_LOCAL_LLM_ADAPTED_ENABLED === 'true'
 const localLabels = {
   be: { provider: 'Мадэль', warning: 'Эксперыментальная мадэль. Правярай факты і крыніцы.' },
   ru: { provider: 'Модель', warning: 'Экспериментальная модель. Проверяйте факты и источники.' },
@@ -33,8 +34,10 @@ const FIRST_EVENT_TIMEOUT_MS = 30_000
 const TOTAL_TIMEOUT_MS = 120_000
 const SCROLL_STICK_THRESHOLD = 80
 
+type ChatProvider = 'gemini' | 'local' | 'adapted'
+
 type ChatRequestSnapshot = {
-  provider: 'gemini' | 'local'
+  provider: ChatProvider
   text: string
   rawText: string
   previousMessages: Message[]
@@ -135,7 +138,7 @@ export default function ChatPage() {
   const [guestLimit, setGuestLimit] = useState<number | null>(null)
   const [guestLimitReached, setGuestLimitReached] = useState(false)
   const [retryLocked, setRetryLocked] = useState(false)
-  const [provider, setProvider] = useState<'gemini' | 'local'>('gemini')
+  const [provider, setProvider] = useState<ChatProvider>('gemini')
 
   const conversationRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -490,7 +493,7 @@ export default function ChatPage() {
     )
     totalTimer = window.setTimeout(
       () => abortForTimeout('overall'),
-      snapshot.provider === 'local' ? 190_000 : TOTAL_TIMEOUT_MS,
+      snapshot.provider !== 'gemini' ? 190_000 : TOTAL_TIMEOUT_MS,
     )
 
     function updateAssistantMessage(content: string) {
@@ -578,9 +581,8 @@ export default function ChatPage() {
           throw { kind: 'auth', auth: classifyAuthFailure(reason) } satisfies ChatErrorState
         }
       }
-      const url = snapshot.provider === 'local'
-        ? `${LOCAL_API_URL}?locale=${settings.language}`
-        : API_URL
+      const url = snapshot.provider === 'gemini' ? API_URL
+        : `${LOCAL_API_URL}?locale=${settings.language}&profile=${snapshot.provider === 'adapted' ? 'adapted' : 'base'}`
 
       const response = await fetch(url, {
         method: 'POST',
@@ -939,17 +941,19 @@ export default function ChatPage() {
             <label>
               {localLabels[settings.language].provider}
               <select value={activeProvider} disabled={loading} onChange={(event) => {
-                setProvider(event.target.value === 'local' ? 'local' : 'gemini')
+                const selected = event.target.value
+                setProvider(selected === 'local' || selected === 'adapted' && ADAPTED_EXPERIMENT ? selected : 'gemini')
                 setCanRetry(false)
                 setError(null)
                 clearRetryLock()
                 lastRequestRef.current = null
               }}>
                 <option value="gemini">Gemini</option>
-                <option value="local">Yanka LLM — Experimental</option>
+                <option value="local">{ADAPTED_EXPERIMENT ? 'Yanka LLM 1.3 — Base' : 'Yanka LLM — Experimental'}</option>
+                {ADAPTED_EXPERIMENT && <option value="adapted">Yanka LLM 1.4 — Adapted</option>}
               </select>
             </label>
-            {activeProvider === 'local' && <p>{localLabels[settings.language].warning}</p>}
+            {activeProvider !== 'gemini' && <p>{localLabels[settings.language].warning}</p>}
           </div>
         )}
         <button

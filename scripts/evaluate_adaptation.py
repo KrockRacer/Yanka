@@ -153,8 +153,9 @@ async def evaluate(args):
                 if rubric in {"full_quote", "abstain", "evidence"}:
                     question = f"Пакажы § {row['source']}." if rubric == "full_quote" else row["question"]
                     started = time.perf_counter()
-                    result = await grounded_answer(question, knowledge, None,
-                                                   strategy="adaptation" if mode == "1.4" else "threshold")
+                    result = await grounded_answer(
+                        question, knowledge, None, strategy="adaptation" if mode in {"1.4", "adapted"} else "threshold",
+                    )
                     supported = all(
                         any(p.source == e.source and e.text in p.text for p in knowledge.passages)
                         for e in result.confirmed_excerpts
@@ -169,7 +170,8 @@ async def evaluate(args):
                               "source_count": len(result.used_sources), "text": result.text,
                               "seconds": time.perf_counter() - started}
                 else:
-                    record = request(client, row["question"], 47, {}, args.limit,
+                    options = {"lora": [{"id": 0, "scale": 1.0}]} if mode == "adapted" else {}
+                    record = request(client, row["question"], 47, options, args.limit,
                                      profile="prompt" if mode == "1.4" else "baseline")
                     loop = ProseRepetition().feed(record["text"], final=True)
                     record.update(match=not loop and record["finish"] == "stop" and grade_generated(row, record["text"]),
@@ -183,7 +185,7 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--port", type=int, default=8093)
     parser.add_argument("--limit", type=int, default=160)
-    parser.add_argument("--modes", nargs="+", choices=("1.3", "1.4", "base"), default=("1.3", "1.4"))
+    parser.add_argument("--modes", nargs="+", choices=("1.3", "1.4", "base", "adapted"), default=("1.3", "1.4"))
     parser.add_argument("--validate", action="store_true")
     parser.add_argument("--knowledge-only", action="store_true")
     parser.add_argument("--resume", action="store_true")
