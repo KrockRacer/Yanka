@@ -5,8 +5,13 @@ import {
   connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAnonymously,
   signInWithEmailAndPassword, signOut,
 } from 'firebase/auth'
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore'
+import { connectFirestoreEmulator, doc, getDoc, setDoc } from 'firebase/firestore'
 import { createServer } from 'vite'
+import { configuredFirestore, verifyTarget } from '../src/lib/firebaseTarget.ts'
+import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+
+const database = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8')).VITE_FIREBASE_FIRESTORE_DATABASE_ID
 
 const projectId = 'demo-yanka'
 const admin = 'http://127.0.0.1:8080/v1/projects/demo-yanka/databases/(default)/documents'
@@ -15,13 +20,15 @@ const backend = 'http://127.0.0.1:18000/api/v1'
 function client(name) {
   const app = initializeApp({ projectId, apiKey: 'demo-api-key' }, name)
   const auth = getAuth(app)
-  const db = getFirestore(app)
+  const db = configuredFirestore(app, database)
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
   connectFirestoreEmulator(db, '127.0.0.1', 8080)
   return { app, auth, db }
 }
 
 test('Firebase emulators: login, ownership, legacy data, and retriable deletion', async (t) => {
+  const config = await (await fetch(`${backend}/config`)).json()
+  verifyTarget(config, projectId, database)
   const owner = client('owner')
   const other = client('other')
   const vite = await createServer({
@@ -90,6 +97,31 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
     { code: 'permission-denied' },
   )
 
+  await signOut(other.auth)
+  await createUserWithEmailAndPassword(other.auth, `other-${crypto.randomUUID()}@example.test`, password)
+  for (const path of [chat, message]) {
+    await assert.rejects(getDoc(doc(other.db, path)), { code: 'permission-denied' })
+    await assert.rejects(setDoc(doc(other.db, path), (await getDoc(doc(owner.db, path))).data()),
+      { code: 'permission-denied' })
+  }
+
+  const pending = other.auth.currentUser
+  const ownChat = doc(other.db, `users/${pending.uid}/conversations/owned`)
+  await setDoc(ownChat, migrated)
+  const mark = await fetch(`${admin}/accountDeletions/${pending.uid}`, {
+    method: 'PATCH', headers,
+    body: JSON.stringify({ fields: { completed: { booleanValue: false } } }),
+  })
+  assert.equal(mark.status, 200)
+  await assert.rejects(getDoc(ownChat), { code: 'permission-denied' })
+  await assert.rejects(setDoc(ownChat, migrated), { code: 'permission-denied' })
+  const denied = await fetch(`${backend}/chat/stream`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await pending.getIdToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Test request' }),
+  })
+  assert.equal(denied.status, 403)
+
   const token = await user.getIdToken()
   const stream = await fetch(`${backend}/chat/stream`, {
     method: 'POST',
@@ -105,15 +137,22 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
   assert.match(events[1], /Test /)
   assert.match(events[2], /answer/)
 
-  const remove = () => fetch(`${backend}/account`, {
-    method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+  const remove = (name = config.firestore_database_id) => fetch(`${backend}/account`, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'X-Yanka-Database': name },
   })
   assert.equal((await fetch(`${backend}/account`, { method: 'DELETE' })).status, 401)
+  assert.equal((await remove('default')).status, 409)
+  assert.equal((await getDoc(doc(owner.db, message))).exists(), true)
   const first = await remove()
   assert.equal(first.status, 204, await first.text())
   assert.equal((await remove()).status, 204)
   assert.equal((await fetch(`${admin}/${message}`, { headers })).status, 404)
   assert.equal((await fetch(`${admin}/${chat}`, { headers })).status, 404)
+  const blocked = await fetch(`${backend}/chat`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Test request' }),
+  })
+  assert.ok([401, 403].includes(blocked.status))
   await signOut(owner.auth)
   await assert.rejects(signInWithEmailAndPassword(owner.auth, email, password))
 })

@@ -24,8 +24,9 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth'
+import { bindGuestSession } from '../lib/conversations/localStore'
 import { doc, setDoc } from 'firebase/firestore'
-import { firebaseAuth, firestore, isFirebaseConfigured } from '../firebase'
+import { firebaseAuth, firestore, firestoreDatabaseId, isFirebaseConfigured } from '../firebase'
 
 export class FirebaseNotConfiguredError extends Error {
   code = 'auth/firebase-missing'
@@ -40,6 +41,7 @@ type AuthContextValue = {
   user: User | null
   displayName: string
   emailVerified: boolean
+  guestSession: number
   accountDeleted: boolean
   loading: boolean
   configured: boolean
@@ -88,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [displayName, setDisplayName] = useState('')
   const [emailVerified, setEmailVerified] = useState(false)
+  const [guestSession, setGuestSession] = useState(0)
   const [accountDeleted, setAccountDeleted] = useState(false)
   const [loading, setLoading] = useState(Boolean(firebaseAuth))
 
@@ -95,6 +98,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!firebaseAuth) return undefined
 
     return onAuthStateChanged(firebaseAuth, (nextUser) => {
+      try {
+        if (bindGuestSession(nextUser)) setGuestSession(n => n + 1)
+      } catch {
+        // Force a fresh view even if clearing sessionStorage failed.
+        setGuestSession(n => n + 1)
+      }
       setUser(nextUser)
       setDisplayName(nextUser?.displayName ?? '')
       setEmailVerified(nextUser?.emailVerified ?? false)
@@ -215,7 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const token = await currentUser.getIdToken(true)
     const request = () => fetch('/api/v1/account', {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, 'X-Yanka-Database': firestoreDatabaseId },
     })
     let response = await request().catch(() => undefined)
     if (!response || response.status >= 500) response = await request().catch(() => undefined)
@@ -235,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       displayName: displayName || user?.displayName || user?.email?.split('@')[0] || '',
       emailVerified,
       accountDeleted,
+      guestSession,
       loading,
       configured: isFirebaseConfigured,
       getChatIdToken,
@@ -254,6 +264,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       displayName,
       emailVerified,
       accountDeleted,
+      guestSession,
       loading,
       getChatIdToken,
       signIn,

@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 import os
@@ -9,10 +10,9 @@ from typing import Annotated
 import firebase_admin
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from firebase_admin import auth, exceptions
-from firebase_admin import credentials as firebase_credentials
-from google.auth.credentials import AnonymousCredentials
-from google.auth.exceptions import DefaultCredentialsError
+from firebase_admin import auth, exceptions, firestore
+from google.api_core.exceptions import GoogleAPICallError
+from google.auth.exceptions import GoogleAuthError
 
 from app.core.config import settings
 from app.core.limits import LimitExceeded, LimitStore, Reservation
@@ -27,33 +27,12 @@ def firebase_app() -> firebase_admin.App:
         raise RuntimeError("FIREBASE_PROJECT_ID is not configured")
 
     try:
-        return firebase_admin.get_app()
+        app = firebase_admin.get_app()
     except ValueError:
-        return firebase_admin.initialize_app(
-            options={"projectId": settings.firebase_project_id},
-        )
-
-
-class TokenVerifierCredentials(firebase_credentials.Base):
-    """Firebase public-key verification needs no service account."""
-
-    def get_credential(self) -> AnonymousCredentials:
-        return AnonymousCredentials()
-
-
-@lru_cache
-def firebase_token_verifier() -> firebase_admin.App:
-    if not settings.firebase_project_id:
-        raise RuntimeError("FIREBASE_PROJECT_ID is not configured")
-    name = "yanka-token-verifier"
-    try:
-        return firebase_admin.get_app(name)
-    except ValueError:
-        return firebase_admin.initialize_app(
-            credential=TokenVerifierCredentials(),
-            options={"projectId": settings.firebase_project_id},
-            name=name,
-        )
+        app = firebase_admin.initialize_app(options={"projectId": settings.firebase_project_id})
+    if app.project_id != settings.firebase_project_id:
+        raise RuntimeError("Firebase project mismatch")
+    return app
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +51,7 @@ def _is_guest_claims(claims: dict[str, object]) -> bool:
     if not isinstance(sign_in_provider, str):
         return True
 
-    return sign_in_provider == "anonymous"
+    return not sign_in_provider.strip() or sign_in_provider == "anonymous"
 
 
 def verify_firebase_id_token(
@@ -89,27 +68,30 @@ def verify_firebase_id_token(
         )
 
     try:
-        claims = auth.verify_id_token(credentials.credentials, app=firebase_token_verifier())
-    except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, ValueError):
+        app = firebase_app()
+        claims = auth.verify_id_token(credentials.credentials, app=app, check_revoked=True)
+        uid = claims.get("uid")
+        if not isinstance(uid, str) or not uid or "/" in uid or uid in {".", ".."}:
+            raise ValueError("Invalid user ID")
+        database = firestore.client(app=app, database_id=settings.firestore_database_id)
+        if database.collection("accountDeletions").document(uid).get().exists:
+            raise HTTPException(status_code=403, detail="Account deletion in progress")
+    except (
+        auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
+        auth.UserDisabledError, auth.UserNotFoundError, ValueError,
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from None
-    except (exceptions.FirebaseError, DefaultCredentialsError, RuntimeError) as exc:
+    except (exceptions.FirebaseError, GoogleAPICallError, GoogleAuthError, RuntimeError) as exc:
         logger.error("Firebase token verification unavailable (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Authentication service unavailable",
         ) from None
 
-    uid = claims.get("uid")
-    if not isinstance(uid, str) or not uid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
     return AuthenticatedUser(uid=uid, is_guest=_is_guest_claims(claims))
 
 
@@ -302,7 +284,7 @@ def _log_denied(code: str, role: str, uid: str) -> None:
 
 async def authorize_chat(
     request: Request,
-    user: Annotated[AuthenticatedUser, Depends(verify_firebase_id_token)],
+    user: AuthenticatedUser,
 ) -> ChatAccess:
     role = "guest" if user.is_guest else "user"
 
@@ -349,6 +331,9 @@ async def authorize_chat(
             user_daily_limit=settings.user_daily_limit,
             guest_ip_daily_limit=settings.guest_ip_daily_limit,
         )
+    except asyncio.CancelledError:
+        lease.release()
+        raise
     except LimitExceeded as exc:
         lease.release()
         _log_denied(exc.code, role, user.uid)

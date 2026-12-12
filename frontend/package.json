@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node check-firebase.mjs && tsc -b && vite build",
+    "check:firebase": "node check-firebase.mjs --release",
     "lint": "eslint .",
     "test": "node --test",
     "test:firebase": "node --test tests/firebase.integration.mjs",

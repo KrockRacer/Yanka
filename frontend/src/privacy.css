@@ -1,0 +1,28 @@
+.privacy-page {
+  width: min(100% - 32px, 720px);
+  margin: 48px auto;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.privacy-page p { margin: 1.2em 0; }
+.privacy-page h1 { font-size: clamp(24px, 4vw, 36px); line-height: 1.2; }
+.privacy-page a, .guest-data a, .data-notice a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.composer-area .data-notice { color: inherit; font-size: 12px; line-height: 1.4; }
+.guest-data { display: grid; gap: 14px; padding: 18px; }
+.guest-data h3 { margin: 0; font-size: 1rem; }
+.guest-data > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.guest-data .button-secondary { white-space: normal; height: auto; padding: 10px 14px; }
+.migration-options { max-height: 35dvh; overflow-y: auto; margin: 12px 0; }
+.migration-options label, .guest-data label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.migration-options input, .guest-data input { width: 18px; height: 18px; flex-shrink: 0; }

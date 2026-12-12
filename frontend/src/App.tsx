@@ -11,6 +11,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import './App.css'
 import './PublicPages.css'
 
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const AboutPage = lazy(() => import('./pages/AboutPage'))
 const ChatPage = lazy(() => import('./pages/ChatPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
@@ -42,6 +43,7 @@ export default function App() {
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/about" element={<AboutPage />} />
         </Route>
 

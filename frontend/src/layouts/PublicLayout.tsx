@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { privacy } from '../lib/privacy'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import LanguageSwitch from '../components/LanguageSwitch'
 import Zorka from '../components/Zorka'
@@ -136,6 +137,7 @@ export default function PublicLayout() {
           <Link to="/chat">{text.navChat}</Link>
           <Link to="/about">{text.navAbout}</Link>
           <Link to="/settings">{text.navSettings}</Link>
+          <Link to="/privacy">{privacy[settings.language].title}</Link>
           {signedInUser ? (
             <Link to="/settings/profile">{text.navProfile}</Link>
           ) : (

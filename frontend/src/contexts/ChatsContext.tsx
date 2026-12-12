@@ -11,9 +11,8 @@ import {
 import { useAuth } from './AuthContext'
 import { useConversationStore } from '../hooks/useConversationStore'
 import {
-  clearLocalConversations,
+  transferSelected,
   hasLocalConversations,
-  readLocalConversations,
 } from '../lib/conversations/localStore'
 import { toSummary, type Conversation, type ConversationSummary } from '../lib/types'
 
@@ -27,40 +26,23 @@ type ChatsContextValue = {
   removeConversation: (id: string) => Promise<void>
   migrationAvailable: boolean
   migrationRunning: boolean
-  migrateLocalConversations: () => Promise<void>
+  legacyMigration: boolean
+  showMigration: (legacy: boolean) => void
+  migrateLocalConversations: (ids: ReadonlySet<string>) => Promise<void>
   dismissMigration: () => void
 }
 
 const ChatsContext = createContext<ChatsContextValue | null>(null)
-
-function migrationKey(uid: string): string {
-  return `yanka.migration.v1.${uid}`
-}
-
-function hasMigrationFlag(uid: string): boolean {
-  try {
-    return localStorage.getItem(migrationKey(uid)) === 'done'
-  } catch {
-    return false
-  }
-}
-
-function setMigrationFlag(uid: string): void {
-  try {
-    localStorage.setItem(migrationKey(uid), 'done')
-  } catch {
-    // The prompt can appear again if storage is unavailable.
-  }
-}
 
 function sortConversations(conversations: ConversationSummary[]): ConversationSummary[] {
   return [...conversations].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export function ChatsProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, loading, guestSession } = useAuth()
   const store = useConversationStore()
-  return <StoreChatsProvider key={user?.isAnonymous !== false ? 'guest' : user.uid} store={store}>{children}</StoreChatsProvider>
+  if (loading) return null
+  return <StoreChatsProvider key={user?.isAnonymous !== false ? `guest:${guestSession}` : `account:${user.uid}`} store={store}>{children}</StoreChatsProvider>
 }
 
 function StoreChatsProvider({ children, store }: {
@@ -72,13 +54,15 @@ function StoreChatsProvider({ children, store }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [migrationRunning, setMigrationRunning] = useState(false)
-  const [migrationDismissedUid, setMigrationDismissedUid] = useState<string | null>(null)
+  const [migration, setMigration] = useState<'session' | 'legacy' | null>(() =>
+    user && !user.isAnonymous && hasLocalConversations() ? 'session' : null,
+  )
   const requestRef = useRef(0)
-  const signedInUser = user && !user.isAnonymous ? user : null
-  const migrationAvailable = Boolean(signedInUser) &&
-    migrationDismissedUid !== signedInUser?.uid &&
-    !hasMigrationFlag(signedInUser!.uid) &&
-    hasLocalConversations()
+  const migrationAvailable = !!user && !user.isAnonymous && migration !== null
+  const legacyMigration = migration === 'legacy'
+  const showMigration = useCallback((legacy: boolean) => {
+    setMigration(legacy ? 'legacy' : 'session')
+  }, [])
 
   const refresh = useCallback(async () => {
     const requestId = ++requestRef.current
@@ -133,32 +117,19 @@ function StoreChatsProvider({ children, store }: {
     setConversations((current) => current.filter((item) => item.id !== id))
   }, [store])
 
-  const migrateLocalConversations = useCallback(async () => {
-    if (!user || user.isAnonymous || migrationRunning) return
-
+  const migrateLocalConversations = useCallback(async (ids: ReadonlySet<string>) => {
+    if (!user || user.isAnonymous || migrationRunning || !ids.size) return
     setMigrationRunning(true)
-
     try {
-      const localChats = readLocalConversations()
-
-      for (const conversation of localChats) {
-        await store.save(conversation)
-      }
-
-      clearLocalConversations()
-      setMigrationFlag(user.uid)
-      setMigrationDismissedUid(user.uid)
-      await refresh()
+      await transferSelected(store, ids, legacyMigration)
+      setMigration(null)
     } finally {
       setMigrationRunning(false)
+      await refresh()
     }
-  }, [migrationRunning, refresh, store, user])
+  }, [migrationRunning, refresh, store, user, legacyMigration])
 
-  const dismissMigration = useCallback(() => {
-    if (!user || user.isAnonymous) return
-    setMigrationFlag(user.uid)
-    setMigrationDismissedUid(user.uid)
-  }, [user])
+  const dismissMigration = useCallback(() => setMigration(null), [])
 
   const value = useMemo<ChatsContextValue>(
     () => ({
@@ -170,6 +141,8 @@ function StoreChatsProvider({ children, store }: {
       saveConversation,
       removeConversation,
       migrationAvailable,
+      legacyMigration,
+      showMigration,
       migrationRunning,
       migrateLocalConversations,
       dismissMigration,
@@ -183,6 +156,8 @@ function StoreChatsProvider({ children, store }: {
       saveConversation,
       removeConversation,
       migrationAvailable,
+      legacyMigration,
+      showMigration,
       migrationRunning,
       migrateLocalConversations,
       dismissMigration,

@@ -6,12 +6,18 @@ from collections.abc import AsyncIterator
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
-from starlette.background import BackgroundTask
+from pydantic import BaseModel, Field, field_validator
+from starlette.types import Receive, Scope, Send
 
-from app.core.auth import ChatAccess, authorize_chat, get_limit_store
+from app.core.auth import (
+    AuthenticatedUser,
+    ChatAccess,
+    authorize_chat,
+    get_limit_store,
+    verify_firebase_id_token,
+)
 from app.core.config import settings
 from app.core.limits import LimitExceeded
 from app.knowledge.language_output import verified_paragraphs
@@ -43,6 +49,13 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=20)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Сообщение не должно быть пустым.")
+        return value.strip()
 
 
 class ChatResponse(BaseModel):
@@ -174,21 +187,14 @@ class _StreamGuard:
 @router.post("", response_model=ChatResponse, response_model_exclude_none=True)
 async def chat(
     request: ChatRequest,
-    access: Annotated[ChatAccess | None, Depends(authorize_chat)],
+    http_request: Request,
+    user: Annotated[AuthenticatedUser, Depends(verify_firebase_id_token)],
 ) -> ChatResponse | JSONResponse:
-    answered = False
+    access = await authorize_chat(http_request, user)
     refund_allowed = False
     received_token = False
-
     try:
-        message = request.message.strip()
-
-        if not message:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Сообщение не должно быть пустым.",
-            )
-
+        message = request.message
         history = prepare_history(request)
         plan = _chat_plan(message, history)
         if plan.clarify_document:
@@ -209,17 +215,15 @@ async def chat(
             async with asyncio.timeout(settings.llm_timeout_seconds):
                 chunks = llm.stream(knowledge.model_input(message, plan), history)
                 async for chunk in _verified_stream(chunks, knowledge):
-                    received_token = True
-                    parts.append(chunk)
+                    if chunk:
+                        received_token = True
+                        parts.append(chunk)
         except LLMError as exc:
             refund_allowed = not received_token
             return _error_response(exc)
         except TimeoutError:
             refund_allowed = not received_token
             return _error_response(LLMError(LLM_TIMEOUT))
-        except Exception:
-            refund_allowed = not received_token
-            raise
 
         answer = "".join(parts)
 
@@ -227,43 +231,64 @@ async def chat(
             refund_allowed = not received_token
             return _error_response(LLMError(LLM_UNAVAILABLE, reason="empty answer"))
 
-        answered = True
         if knowledge.status != "skipped":
             return ChatResponse(
                 answer=answer, knowledge_status=knowledge.status, knowledge_source=knowledge.source_kind,
                 sources=list(knowledge.sources()),
             )
         return ChatResponse(answer=answer)
+    except Exception:
+        refund_allowed = not received_token
+        raise
     finally:
-        await _release_access(access, refund=refund_allowed and not answered)
+        await _release_access(access, refund=refund_allowed)
+
+
+class _ChatStream(StreamingResponse):
+    """Cover disconnects during header or body writes outside the generator."""
+
+    def __init__(self, stream: AsyncIterator[str], guard: _StreamGuard) -> None:
+        super().__init__(
+            stream, media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+        self.guard = guard
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            try:
+                await self.body_iterator.aclose()
+            finally:
+                await self.guard.close()
 
 
 @router.post("/stream", response_model=None)
 async def chat_stream(
     request: ChatRequest,
-    access: Annotated[ChatAccess | None, Depends(authorize_chat)],
+    http_request: Request,
+    user: Annotated[AuthenticatedUser, Depends(verify_firebase_id_token)],
 ) -> StreamingResponse | JSONResponse:
-    message = request.message.strip()
-
-    if not message:
-        await _release_access(access, refund=False)
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Сообщение не должно быть пустым.",
-        )
-
-    history = prepare_history(request)
-    plan = _chat_plan(message, history)
-    try:
-        llm = None if plan.clarify_document else build_llm()
-    except LLMError as exc:
-        logger.error("llm is not available: %s", exc.reason)
-        await _release_access(access, refund=True)
-        return _error_response(exc)
-
-    if llm is not None:
-        _attach_provider_call_hook(llm, access)
+    access = await authorize_chat(http_request, user)
     guard = _StreamGuard(access)
+    try:
+        message = request.message
+        history = prepare_history(request)
+        plan = _chat_plan(message, history)
+        llm = None if plan.clarify_document else build_llm()
+        if llm is not None:
+            _attach_provider_call_hook(llm, access)
+    except asyncio.CancelledError:
+        await guard.close()
+        raise
+    except Exception as exc:
+        guard.mark_server_error()
+        await guard.close()
+        if isinstance(exc, LLMError):
+            logger.error("llm is not available: %s", exc.reason)
+            return _error_response(exc)
+        raise
 
     def usage_fields() -> dict[str, object]:
         if access is None or not access.is_guest:
@@ -273,6 +298,24 @@ async def chat_stream(
             "remaining": access.remaining,
             "limit": settings.guest_message_limit,
         }
+
+    async def error_event(exc: LLMError) -> str:
+        guard.mark_server_error()
+        data: dict[str, object] = {"code": exc.code, "message": message_for(exc.code)}
+        retry_after = _retry_after(exc)
+        if retry_after is not None:
+            data["retry_after"] = retry_after
+        if access and guard.refund_allowed:
+            await access.refund()
+            if access.is_guest:
+                try:
+                    access.remaining = await get_limit_store().remaining_guest(
+                        access.uid, settings.guest_message_limit
+                    )
+                except Exception:  # noqa: BLE001 - avoid reporting an unconfirmed balance
+                    logger.error("Guest balance unavailable after refund")
+                    access.remaining = None
+        return sse_event("error", {**data, **usage_fields()})
 
     async def generate() -> AsyncIterator[str]:
         if llm is None:
@@ -295,7 +338,8 @@ async def chat_stream(
                 await queue.put(("status", "thinking"))
                 chunks = llm.stream(knowledge.model_input(message, plan), history)
                 async for chunk in _verified_stream(chunks, knowledge):
-                    await queue.put(("token", chunk))
+                    if chunk:
+                        await queue.put(("token", chunk))
             except LLMError as exc:
                 await queue.put(("error", exc))
             except Exception:  # noqa: BLE001 - safety net, details stay internal
@@ -329,20 +373,13 @@ async def chat_stream(
                         yield sse_event("token", {"text": payload})
                     elif kind == "error":
                         assert isinstance(payload, LLMError)
-                        error_data: dict[str, object] = {
-                            "code": payload.code,
-                            "message": message_for(payload.code),
-                        }
-                        retry_after = _retry_after(payload)
-
-                        if retry_after is not None:
-                            error_data["retry_after"] = retry_after
-
-                        yield sse_event("error", error_data)
-                        guard.mark_server_error()
+                        yield await error_event(payload)
                         return
                     else:
                         assert isinstance(payload, KnowledgeResult)
+                        if first_token:
+                            yield await error_event(LLMError(LLM_UNAVAILABLE))
+                            return
                         sources: dict[str, object] = {}
                         if payload.status != "skipped":
                             sources = {
@@ -356,24 +393,11 @@ async def chat_stream(
                         )
                         return
         except TimeoutError:
-            yield sse_event(
-                "error",
-                {"code": LLM_TIMEOUT, "message": message_for(LLM_TIMEOUT)},
-            )
-            guard.mark_server_error()
+            yield await error_event(LLMError(LLM_TIMEOUT))
         finally:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
             await guard.close()
 
-    return StreamingResponse(
-        generate(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
-        background=BackgroundTask(guard.close),
-    )
+    return _ChatStream(generate(), guard)

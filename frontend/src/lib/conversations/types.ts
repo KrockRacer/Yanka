@@ -1,4 +1,4 @@
-import { generateId } from '../ids'
+import { generateId } from '../ids.ts'
 import type { Conversation, ConversationSummary, Message } from '../types'
 
 export type ConversationStore = {

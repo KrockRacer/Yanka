@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     )
 
     def model_post_init(self, __context: Any, /) -> None:
+        self.firebase_project_id = self.firebase_project_id.strip()
+        database = (self.firestore_database_id or "").strip()
+        self.firestore_database_id = None if database in {"", "(default)"} else database
+
         if self.gemini_model.endswith("-latest"):
             logger.warning(
                 "GEMINI_MODEL '%s' ends with -latest: the provider can switch such "

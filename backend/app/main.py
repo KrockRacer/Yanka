@@ -1,11 +1,13 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
+from app.api.routes.account import reconcile_deletions
 from app.api.routes.account import router as account_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.chat import sse_event
@@ -13,6 +15,15 @@ from app.core.auth import ChatLimitError, get_limit_store
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+async def _reconcile_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(reconcile_deletions)
+        except Exception as exc:  # noqa: BLE001 - retry transient infrastructure failures
+            logger.warning("Account reconciliation unavailable (%s)", type(exc).__name__)
+        await asyncio.sleep(300)
 
 
 @asynccontextmanager
@@ -23,7 +34,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         logger.error("chat limits configuration error: %s", exc)
         raise
 
-    yield
+    task = asyncio.create_task(_reconcile_loop()) if settings.firebase_project_id else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
@@ -75,7 +93,7 @@ app.add_middleware(
     ],
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-Yanka-Database"],
 )
 
 
@@ -85,6 +103,17 @@ async def root() -> dict[str, str]:
         "name": settings.app_name,
         "status": "running",
         "message": "Сервер Янки запущен.",
+    }
+
+
+@app.get("/api/v1/config", tags=["system"])
+async def public_config(response: Response) -> dict[str, str | bool]:
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "firebase_project_id": settings.firebase_project_id,
+        "firestore_database_id": settings.firestore_database_id or "(default)",
+        "knowledge_enabled": settings.knowledge_enabled,
+        "language_rules_enabled": settings.language_rules_enabled,
     }
 
 

@@ -1,10 +1,10 @@
 import asyncio
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
 from app.api.routes import chat
-from app.core.auth import authorize_chat
 from app.knowledge.models import Article, Citation, SourceUnavailable
 from app.knowledge.retrieval import KnowledgeEngine, plan_search
 from app.knowledge.wikipedia import LICENSE_URL, BelarusianWikipedia
@@ -128,7 +128,7 @@ def test_cache_ranking_budget_and_source_outage(monkeypatch):
     assert len(provider.calls) == count
 
 
-def test_chat_stream_and_json_use_bounded_context_and_publish_revision(monkeypatch):
+def test_chat_stream_and_json_use_bounded_context_and_publish_revision(monkeypatch, no_chat_limits):
     provider = FixtureProvider()
     monkeypatch.setattr(chat, "knowledge_engine", lambda: KnowledgeEngine(
         provider, ttl=10, entries=2, timeout=1,
@@ -144,7 +144,6 @@ def test_chat_stream_and_json_use_bounded_context_and_publish_revision(monkeypat
             yield "Францыск Скарына — беларускі першадрукар."
 
     monkeypatch.setattr(chat, "build_llm", Model)
-    monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
     client = TestClient(app)
     request = {"message": "Хто такі Францыск Скарына?"}
     streamed = client.post("/api/v1/chat/stream", json=request)
@@ -155,3 +154,25 @@ def test_chat_stream_and_json_use_bounded_context_and_publish_revision(monkeypat
     response = client.post("/api/v1/chat", json=request)
     assert response.status_code == 200
     assert response.json()["sources"][0]["revision_url"].endswith("oldid=42")
+
+
+@pytest.mark.parametrize("prompt, expected", [
+    ("Што такое падзел клеткі?", "падзел клеткі"),
+    ("Што такое падзел працы?", "падзел працы"),
+    ("Калі адбыліся тры падзелы Рэчы Паспалітай?", "Падзелы Рэчы Паспалітай"),
+])
+def test_division_requires_matching_context(prompt, expected):
+    titles = ["Падзелы Рэчы Паспалітай", "падзел працы", "падзел клеткі"]
+
+    class Provider:
+        async def find(self, query):
+            return [
+                Article(replace(ARTICLE.source, title=title), f"{title} — падрабязны тэкст артыкула.")
+                for title in titles
+            ]
+
+    plan = plan_search(prompt)
+    assert plan.queries[0] == expected
+    engine = KnowledgeEngine(Provider(), ttl=5, entries=1, timeout=1)
+    result = asyncio.run(engine.lookup(plan))
+    assert [item.source.title for item in result.passages] == [expected]

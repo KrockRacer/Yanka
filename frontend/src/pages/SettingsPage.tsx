@@ -14,6 +14,7 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
+import GuestDataSettings from '../components/GuestDataSettings'
 import DeleteAccountDialog from '../components/DeleteAccountDialog'
 import FullPageLoader from '../components/FullPageLoader'
 import ProfileAvatar from '../components/ProfileAvatar'
@@ -506,6 +507,7 @@ export function SettingsChat() {
     <>
       <section className="settings-section" aria-labelledby="settings-section-title">
         <div className="pref-stack">
+          <GuestDataSettings />
           <section className="pref-card" aria-labelledby="pref-chat-title">
             <div className="pref-card-head">
               <div>

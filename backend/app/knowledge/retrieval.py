@@ -28,7 +28,6 @@ TOPICS = {
     "купал": "Янка Купала",
     "еўфрасін": "Еўфрасіння Полацкая",
     "евфросин": "Еўфрасіння Полацкая",
-    "падзел": "Падзелы Рэчы Паспалітай",
     "багданов": "Максім Багдановіч",
     "караткев": "Уладзімір Караткевіч",
     "каліноў": "Кастусь Каліноўскі",
@@ -37,6 +36,8 @@ TOPICS = {
     "нескладова": "Нескладовае ў",
     "апостраф": "Апостраф",
 }
+PARTITIONS = re.compile(r"\bпадзел\w*\s+рэчы\s+паспаліт\w*\b")
+DIVISION = re.compile(r"\bпадзел\w*\b")
 PERSONAL = re.compile(
     r"\b(?:мой|мая|маё|мае|майго|мне|наш|наша|сусед\w*|парол\w*|токен\w*|"
     r"адрас\w*|адрес\w*|secret\w*|password\w*|my|our)\b",
@@ -98,6 +99,10 @@ def plan_search(message: str) -> SearchPlan:
     query = " ".join(words)
     normalized = query.casefold()
     canonical = next((title for stem, title in TOPICS.items() if stem in normalized), None)
+    if PARTITIONS.search(normalized):
+        canonical = "Падзелы Рэчы Паспалітай"
+    elif DIVISION.search(normalized):
+        canonical = None
     if PERSON_QUESTION.match(text) or PERSON_NAME.fullmatch(subject):
         return SearchPlan((canonical,), topic, grade) if canonical else private
     if canonical is None:
@@ -202,6 +207,9 @@ def select_passages(query: str, articles: list[Article]) -> tuple[Passage, ...]:
     terms = tuple(dict.fromkeys(word[:max(4, len(word) - 2)] for word in words if len(word) >= 3))
     if not terms:
         return ()
+    # A generic shared word is insufficient to identify the topic of a division.
+    qualifiers = tuple(term for term in terms if not term.startswith("падз"))
+    needs_context = bool(DIVISION.search(query.casefold()) and qualifiers)
     passages = [chunk for article in articles[:4] for chunk in _chunks(article)]
     selected: list[Passage] = []
     counts: dict[Citation, int] = {}
@@ -218,6 +226,8 @@ def select_passages(query: str, articles: list[Article]) -> tuple[Passage, ...]:
     for index in matches:
         chunk = passages[index]
         haystack = f"{chunk.source.title} {chunk.section} {chunk.text}".casefold()
+        if needs_context and not any(term in haystack for term in qualifiers):
+            continue
         if not any(term in haystack for term in terms) or chunk.text in seen:
             continue
         if counts.get(chunk.source, 0) >= 2:
@@ -265,7 +275,7 @@ class KnowledgeEngine:
                     return KnowledgeResult("unavailable")
                 result = KnowledgeResult("no_results")
                 for query in plan.queries:
-                    passages = select_passages(query, await self.provider.find(query))
+                    passages = select_passages(plan.queries[0], await self.provider.find(query))
                     if passages:
                         result = KnowledgeResult("found", passages)
                         break

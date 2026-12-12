@@ -11,6 +11,9 @@ import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { buildChatHistory, MAX_MESSAGE_CHARS } from '../lib/chatHistory'
 import { knowledgeAppendix, knowledgeLabels } from '../lib/knowledge'
+import { privacy } from '../lib/privacy'
+import { rememberGuestChats } from '../lib/conversations/localStore'
+import { serviceFeatures } from '../firebase'
 import { generateId } from '../lib/ids'
 import {
   getServerErrorInfo,
@@ -113,6 +116,7 @@ export default function ChatPage() {
   const canSmoothScroll = settings.animations && !prefersReducedMotion
   const t = getUiText(settings.language)
   const [searchingKnowledge, setSearchingKnowledge] = useState<'wikipedia' | 'language' | null>(null)
+  const notice = privacy[settings.language]
   const pageText = getPageText(settings.language)
 
   const [activeChat, setActiveChat] = useState<Conversation>(createDraftConversation)
@@ -149,7 +153,7 @@ export default function ChatPage() {
 
   const isAnonymous = user?.isAnonymous ?? true
   const guestLimitBlocked = isAnonymous && guestLimitReached
-  const showRemaining = isAnonymous && remaining !== null && remaining <= 3
+  const showRemaining = !loading && isAnonymous && remaining !== null && remaining <= 3
 
   useEffect(() => {
     activeChatRef.current = activeChat
@@ -181,16 +185,14 @@ export default function ChatPage() {
     }, seconds * 1000)
   }, [])
 
-  function applyUsage(data: unknown, final: boolean) {
+  function applyUsage(data: unknown) {
     const nextLimit = getServerLimit(data)
     const nextRemaining = getServerRemaining(data)
 
     if (nextLimit !== undefined) setGuestLimit(nextLimit)
 
-    if (nextRemaining !== undefined) {
-      setRemaining(nextRemaining)
-      if (final && nextRemaining === 0) setGuestLimitReached(true)
-    }
+    setRemaining(nextRemaining ?? null)
+    setGuestLimitReached(nextRemaining === 0)
   }
 
   useEffect(() => () => {
@@ -448,6 +450,7 @@ export default function ChatPage() {
     let answer = ''
     let appendix = ''
     let receivedDoneEvent = false
+    let reservedUsage: unknown
     let timeoutPhase: 'firstEvent' | 'overall' | null = null
     let firstEventTimer: number | undefined
     let totalTimer: number | undefined
@@ -516,7 +519,7 @@ export default function ChatPage() {
           break
 
         case 'status':
-          applyUsage(data, false)
+          reservedUsage = data
           if (data && typeof data === 'object' && 'status' in data) {
             setSearchingKnowledge(
               data.status === 'searching_language' ? 'language' : data.status === 'searching' ? 'wikipedia' : null,
@@ -525,12 +528,13 @@ export default function ChatPage() {
           break
 
         case 'done':
-          applyUsage(data, true)
+          applyUsage(data)
           appendix = knowledgeAppendix(data, settings.language)
           receivedDoneEvent = true
           break
 
         case 'error': {
+          applyUsage(data)
           const info = getServerErrorInfo(data)
 
           if (info.code === 'guest_limit') {
@@ -564,6 +568,8 @@ export default function ChatPage() {
         } satisfies ChatErrorState
       }
 
+      // Hide the previous balance until a reservation or final event arrives.
+      setRemaining(null)
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: {
@@ -674,6 +680,8 @@ export default function ChatPage() {
 
       if (isAbortError(reason)) {
         if (stopRequestedRef.current && !timeoutPhase) {
+          // A confirmed reservation is charged when the user stops the answer.
+          if (reservedUsage) applyUsage(reservedUsage)
           const stoppedChat: Conversation = answer.trim()
             ? {
                 ...baseChat,
@@ -1029,7 +1037,13 @@ export default function ChatPage() {
           </div>
         </form>
 
-        <p className="disclaimer">{t.disclaimer}</p>
+        <p className="disclaimer data-notice">
+          {activeChat.messages.length === 0 && <>
+            {notice.model} {serviceFeatures ? serviceFeatures.knowledge_enabled ? notice.wiki : notice.wikiOff : notice.unknown}
+            {' '}{isAnonymous ? rememberGuestChats() ? notice.tab : notice.guest : notice.cloud}{' '}
+          </>}
+          <Link to="/privacy">{notice.title}</Link> · {t.disclaimer}
+        </p>
       </div>
     </>
   )

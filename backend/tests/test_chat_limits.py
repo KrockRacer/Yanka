@@ -531,3 +531,102 @@ def test_ipv4_mapped_ipv6_is_hashed_as_ipv4() -> None:
     asyncio.run(store.initialize())
 
     assert store.hash_ip("::ffff:203.0.113.9") == store.hash_ip("203.0.113.9")
+
+
+@pytest.mark.parametrize("endpoint", ["/api/v1/chat", "/api/v1/chat/stream"])
+def test_invalid_input_does_not_reserve_or_lock(endpoint, monkeypatch):
+    asyncio.run(get_limit_store().initialize())
+    uid = "validate"
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: AuthenticatedUser(uid, GUEST)
+    monkeypatch.setattr(settings, "guest_rate_per_minute", 1)
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("ok"))
+    client = TestClient(app)
+    for payload in ({}, {"message": "  "}, {"message": "x" * 4001},
+                    {"message": "ok", "history": [{"role": "bad", "content": "x"}]}):
+        assert client.post(endpoint, json=payload).status_code == 422
+        assert not auth_module._active_uids
+        assert not auth_module._minute_limiters
+        assert asyncio.run(get_limit_store().guest_usage(uid)) == 0
+    assert client.post(endpoint, json={"message": "ok"}).status_code == 200
+    assert not auth_module._active_uids
+    assert asyncio.run(get_limit_store().guest_usage(uid)) == 1
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_error_event_confirms_last_guest_message_balance(monkeypatch, partial):
+    class BrokenStream:
+        async def stream(self, *args):
+            if partial:
+                yield "start"
+            raise LLMError(LLM_UNAVAILABLE)
+
+    uid = "balance"
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: AuthenticatedUser(uid, GUEST)
+    monkeypatch.setattr(settings, "guest_message_limit", 1)
+    monkeypatch.setattr(chat_module, "build_llm", BrokenStream)
+    response = TestClient(app).post("/api/v1/chat/stream", json={"message": "ok"})
+    balance = asyncio.run(get_limit_store().remaining_guest(uid, 1))
+    assert balance == (0 if partial else 1)
+    assert f'"remaining": {balance}' in response.text.split("event: error")[1]
+    assert not auth_module._active_uids
+
+
+def test_cancel_during_reservation_releases_lease(monkeypatch):
+    async def cancel(*args, **kwargs):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(get_limit_store(), "reserve", cancel)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(authorize("cancel", GUEST))
+    assert not auth_module._active_uids
+
+
+@pytest.mark.parametrize("endpoint", ["/api/v1/chat", "/api/v1/chat/stream"])
+def test_planning_failure_refunds_and_releases(monkeypatch, endpoint):
+    def fail(*args):
+        raise RuntimeError("planning unavailable")
+
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: AuthenticatedUser("p", GUEST)
+    monkeypatch.setattr(chat_module, "_chat_plan", fail)
+    with pytest.raises(RuntimeError, match="planning unavailable"):
+        TestClient(app).post(endpoint, json={"message": "ok"})
+    assert not auth_module._active_uids
+    assert asyncio.run(get_limit_store().guest_usage("p")) == 0
+
+
+@pytest.mark.parametrize("disconnect_at", ["http.response.start", "http.response.body"])
+def test_disconnect_outside_generator_releases_without_refund(monkeypatch, disconnect_at):
+    monkeypatch.setattr(chat_module, "build_llm", lambda: StreamingLLM("answer"))
+
+    async def disconnect(event):
+        if event["type"] == disconnect_at:
+            raise asyncio.CancelledError
+
+    async def receive():
+        await asyncio.sleep(10)
+
+    async def run():
+        response = await chat_module.chat_stream(
+            chat_module.ChatRequest(message="test"), make_request(), AuthenticatedUser("stop", GUEST)
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, disconnect)
+        assert not auth_module._active_uids
+        assert await get_limit_store().guest_usage("stop") == 1
+
+    asyncio.run(run())
+
+
+def test_stream_timeout_restores_balance_before_sending_error(monkeypatch):
+    class Slow:
+        async def stream(self, *args):
+            await asyncio.sleep(60)
+            yield "late"
+
+    app.dependency_overrides[auth_module.verify_firebase_id_token] = lambda: AuthenticatedUser("slow", GUEST)
+    monkeypatch.setattr(settings, "llm_timeout_seconds", 0.05)
+    monkeypatch.setattr(chat_module, "build_llm", Slow)
+    response = TestClient(app).post("/api/v1/chat/stream", json={"message": "test"})
+    assert '"remaining": 7' in response.text.split("event: error")[1]
+    assert asyncio.run(get_limit_store().guest_usage("slow")) == 0
+    assert not auth_module._active_uids

@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import app.api.routes.chat as chat_module
 import pytest
-from app.core.auth import authorize_chat
 from app.core.config import settings
 from app.main import app
 from app.providers.errors import (
@@ -23,11 +22,7 @@ from google.genai import errors
 client = TestClient(app)
 
 
-@pytest.fixture(autouse=True)
-def authenticated_chat_requests():
-    app.dependency_overrides[authorize_chat] = lambda: None
-    yield
-    app.dependency_overrides.pop(authorize_chat, None)
+pytestmark = pytest.mark.usefixtures("no_chat_limits")
 
 
 class FakeClock:

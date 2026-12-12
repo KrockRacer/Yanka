@@ -1,71 +1,107 @@
-import { toSummary, type Conversation } from '../types'
-import {
-  normalizeConversation,
-  type ConversationStore,
-} from './types'
+import { toSummary, type Conversation } from '../types.ts'
+import { generateId } from '../ids.ts'
+import { normalizeConversation, type ConversationStore } from './types.ts'
 
-export const LOCAL_CONVERSATIONS_KEY = 'yanka.conversations.v1'
+const LEGACY_KEY = 'yanka.conversations.v1'
+const SESSION_KEY = 'yanka.guest.tab.v2'
 
-function readRaw(): Conversation[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_CONVERSATIONS_KEY)
-    if (!raw) return []
-
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== 'object' || !('id' in item) || typeof item.id !== 'string') {
-        return []
-      }
-      const conversation = normalizeConversation(item.id, item)
-      return conversation ? [conversation] : []
-    })
-  } catch {
-    return []
+function normalize(value: unknown): Conversation[] {
+  if (!Array.isArray(value)) return []
+  const chats = new Map<string, Conversation>()
+  for (const item of value) {
+    if (!item || typeof item.id !== 'string' || !item.id) continue
+    const conversation = normalizeConversation(item.id, item)
+    if (conversation) chats.set(item.id, conversation)
   }
+  return [...chats.values()].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-function persist(conversations: Conversation[]): void {
+// Old browser-wide history is available only through the explicit archive action.
+export function readLegacyArchive(): Conversation[] {
+  return normalize(JSON.parse(localStorage.getItem(LEGACY_KEY) ?? '[]'))
+}
+
+export function clearLegacyArchive() {
+  localStorage.removeItem(LEGACY_KEY)
+}
+
+type Session = { owner: string | null, chats: Conversation[], remember: boolean }
+function emptySession(): Session {
+  return { owner: null, chats: [], remember: false }
+}
+
+function restore(): Session {
   try {
-    localStorage.setItem(LOCAL_CONVERSATIONS_KEY, JSON.stringify(conversations))
+    const raw = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null')
+    if (raw?.remember === true && (raw.owner === null || typeof raw.owner === 'string')) {
+      return { owner: raw.owner, chats: normalize(raw.chats), remember: true }
+    }
   } catch {
-    // Keep in-memory state when local storage is full or unavailable.
+    // No disk access is required for a private session.
   }
+  return emptySession()
 }
 
-export function readLocalConversations(): Conversation[] {
-  return readRaw().sort((a, b) => b.updatedAt - a.updatedAt)
+let session = restore()
+export function rememberGuestChats() { return session.remember }
+
+export function setRememberGuestChats(enabled: boolean) {
+  if (enabled) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, remember: true }))
+  else sessionStorage.removeItem(SESSION_KEY)
+  session.remember = enabled
 }
 
-export function hasLocalConversations(): boolean {
-  return readRaw().length > 0
+function persist(chats: Conversation[]) {
+  session.chats = chats
+  if (session.remember) setRememberGuestChats(true)
 }
 
-export function clearLocalConversations(): void {
-  try {
-    localStorage.removeItem(LOCAL_CONVERSATIONS_KEY)
-  } catch {
-    // Nothing to clear when storage is unavailable.
-  }
+export function clearLocalConversations() {
+  const { remember: saved, owner } = session
+  session = { ...emptySession(), owner }
+  if (saved) sessionStorage.removeItem(SESSION_KEY)
 }
+
+export function bindGuestSession(user: { uid: string, isAnonymous: boolean } | null) {
+  const owner = user ? (user.isAnonymous ? 'guest:' : 'account:') + user.uid : null
+  const previous = session.owner
+  const signingIn = previous?.startsWith('guest:') && owner?.startsWith('account:')
+  const changed = Boolean(previous && previous !== owner && !signingIn)
+  if (changed) clearLocalConversations()
+  session.owner = owner
+  if (session.remember) setRememberGuestChats(true)
+  return changed
+}
+
+export function readLocalConversations() {
+  return [...session.chats].sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export function hasLocalConversations() { return session.chats.length > 0 }
 
 export const localConversationStore: ConversationStore = {
-  async list() {
-    return readLocalConversations().map(toSummary)
+  async list() { return readLocalConversations().map(toSummary) },
+  async get(id) { return session.chats.find(item => item.id === id) ?? null },
+  async save(chat) {
+    persist([...session.chats.filter(item => item.id !== chat.id), chat])
   },
+  async remove(id) { persist(session.chats.filter(item => item.id !== id)) },
+}
 
-  async get(id) {
-    return readRaw().find((conversation) => conversation.id === id) ?? null
-  },
-
-  async save(conversation) {
-    const conversations = readRaw().filter((item) => item.id !== conversation.id)
-    conversations.push(conversation)
-    persist(conversations)
-  },
-
-  async remove(id) {
-    persist(readRaw().filter((conversation) => conversation.id !== id))
-  },
+export async function transferSelected(
+  destination: ConversationStore,
+  ids: ReadonlySet<string>,
+  legacy: boolean,
+) {
+  const start = session
+  const source = legacy ? readLegacyArchive() : readLocalConversations()
+  for (const chat of source) {
+    if (!ids.has(chat.id) || start !== session) continue
+    // Never let an imported path replace an existing cloud conversation.
+    await destination.save({
+      ...chat, id: generateId(),
+      messages: chat.messages.map(message => ({ ...message, id: generateId() })),
+    })
+    if (!legacy && start === session) await localConversationStore.remove(chat.id)
+  }
 }

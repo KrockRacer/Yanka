@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 from app.api.routes import chat
-from app.core.auth import authorize_chat
 from app.core.config import settings
 from app.knowledge.language import LanguageRulesProvider, _excerpt
 from app.knowledge.language_import import import_rules
@@ -171,9 +170,8 @@ def test_match_does_not_consume_raw_fts_syntax(index):
         assert database.execute("SELECT COUNT(*) FROM rules").fetchone() == (66,)
 
 
-def test_paragraph_clarification_does_not_use_model_or_assistant_history(monkeypatch):
+def test_paragraph_clarification_does_not_use_model_or_assistant_history(monkeypatch, no_chat_limits):
     monkeypatch.setattr(settings, "language_rules_enabled", True)
-    monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
 
     def forbidden(*_args):
         pytest.fail("A clarification must not generate or retrieve")
@@ -193,10 +191,9 @@ def test_paragraph_clarification_does_not_use_model_or_assistant_history(monkeyp
     assert client.post("/api/v1/chat", json=request).json() == {"answer": chat.DOCUMENT_CLARIFICATION}
 
 
-def test_language_chat_stream_sends_actual_citations(index, monkeypatch):
+def test_language_chat_stream_sends_actual_citations(index, monkeypatch, no_chat_limits):
     monkeypatch.setattr(settings, "language_rules_enabled", True)
     monkeypatch.setattr(chat, "language_provider", lambda: LanguageRulesProvider(index))
-    monkeypatch.setitem(app.dependency_overrides, authorize_chat, lambda: None)
 
     class Model:
         async def stream(self, message, _history):
