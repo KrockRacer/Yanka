@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { getUiText } from '../i18n'
+import { chatStatus } from '../lib/chatStatus'
 import { getPageText } from '../i18n.pages'
 
 type Props = {
@@ -53,7 +54,7 @@ export default function Sidebar({
       await removeConversation(id)
       if (location.pathname === `/chat/${id}`) go('/chat')
     } catch {
-      window.alert(pageText.errors.generic)
+      window.alert(chatStatus[settings.language].removeError)
     }
   }
 

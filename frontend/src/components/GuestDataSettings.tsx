@@ -6,14 +6,14 @@ import { useChats } from '../contexts/ChatsContext'
 import { getPageText } from '../i18n.pages'
 import { privacy } from '../lib/privacy'
 import {
-  clearLocalConversations, clearLegacyArchive, hasLocalConversations, readLegacyArchive,
+  clearLegacyArchive, hasLocalConversations, readLegacyArchive,
   rememberGuestChats, setRememberGuestChats,
 } from '../lib/conversations/localStore'
 
 export default function GuestDataSettings() {
   const { settings } = useSettings()
   const { user } = useAuth()
-  const { showMigration, refresh } = useChats()
+  const { showMigration, clearGuestHistory } = useChats()
   const [saved, setSaved] = useState(rememberGuestChats)
   const [message, setMessage] = useState('')
   const t = privacy[settings.language]
@@ -25,9 +25,8 @@ export default function GuestDataSettings() {
     try {
       if (legacy) clearLegacyArchive()
       else {
-        clearLocalConversations()
+        clearGuestHistory()
         setSaved(false)
-        if (!signedIn) void refresh()
       }
       setMessage(t.cleared)
     } catch { setMessage(error) }

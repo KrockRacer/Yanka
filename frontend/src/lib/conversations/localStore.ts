@@ -58,8 +58,8 @@ function persist(chats: Conversation[]) {
 
 export function clearLocalConversations() {
   const { remember: saved, owner } = session
-  session = { ...emptySession(), owner }
   if (saved) sessionStorage.removeItem(SESSION_KEY)
+  session = { ...emptySession(), owner }
 }
 
 export function bindGuestSession(user: { uid: string, isAnonymous: boolean } | null) {
@@ -67,9 +67,22 @@ export function bindGuestSession(user: { uid: string, isAnonymous: boolean } | n
   const previous = session.owner
   const signingIn = previous?.startsWith('guest:') && owner?.startsWith('account:')
   const changed = Boolean(previous && previous !== owner && !signingIn)
-  if (changed) clearLocalConversations()
+  if (changed) {
+    try {
+      clearLocalConversations()
+    } finally {
+      session = emptySession()
+    }
+  }
   session.owner = owner
-  if (session.remember) setRememberGuestChats(true)
+  if (session.remember) {
+    try {
+      setRememberGuestChats(true)
+    } catch {
+      // The write queue reports storage errors. Keep the current chat mounted
+      // when the first anonymous sign-in coincides with a full tab store.
+    }
+  }
   return changed
 }
 
@@ -85,8 +98,15 @@ export const localConversationStore: ConversationStore = {
   async save(chat) {
     persist([...session.chats.filter(item => item.id !== chat.id), chat])
   },
-  async remove(id) { persist(session.chats.filter(item => item.id !== id)) },
+  async remove(id) {
+    const chats = session.chats.filter(item => item.id !== id)
+    if (session.remember) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, chats }))
+    session.chats = chats
+  },
 }
+
+// Preserve generated IDs for retries of an interrupted multi-batch transfer.
+const transfers = new WeakMap<ConversationStore, Map<string, Conversation>>()
 
 export async function transferSelected(
   destination: ConversationStore,
@@ -94,14 +114,20 @@ export async function transferSelected(
   legacy: boolean,
 ) {
   const start = session
+  const pending = transfers.get(destination) ?? new Map<string, Conversation>()
+  transfers.set(destination, pending)
   const source = legacy ? readLegacyArchive() : readLocalConversations()
   for (const chat of source) {
     if (!ids.has(chat.id) || start !== session) continue
     // Never let an imported path replace an existing cloud conversation.
-    await destination.save({
+    const key = JSON.stringify([legacy, chat.id, chat.updatedAt, chat.messages.length])
+    const copy = pending.get(key) ?? {
       ...chat, id: generateId(),
       messages: chat.messages.map(message => ({ ...message, id: generateId() })),
-    })
+    }
+    pending.set(key, copy)
+    await destination.save(copy)
     if (!legacy && start === session) await localConversationStore.remove(chat.id)
+    pending.delete(key)
   }
 }

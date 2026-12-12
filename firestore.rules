@@ -31,21 +31,56 @@ service cloud.firestore {
       }
 
       match /conversations/{chatId} {
-        allow read, delete: if owns(uid);
-        allow create, update: if owns(uid)
-          && request.resource.data.keys().hasOnly(['title', 'createdAt', 'updatedAt', 'messageCount', 'schema'])
-          && request.resource.data.schema == 2
-          && request.resource.data.title is string && request.resource.data.title.size() <= 256
-          && request.resource.data.createdAt is int && request.resource.data.updatedAt is int
-          && request.resource.data.messageCount is int && request.resource.data.messageCount >= 0;
+        function validChat() {
+          let next = request.resource.data;
+          return next.keys().hasOnly(['title', 'createdAt', 'updatedAt', 'messageCount', 'schema', 'revision', 'status'])
+            && next.status == 'active'
+            && next.title is string && next.title.size() <= 256
+            && next.createdAt is int && next.updatedAt is int
+            && next.messageCount is int && next.messageCount >= 0;
+        }
+
+        function validMarker(state) {
+          return request.resource.data.keys().hasOnly(['status', 'schema', 'revision'])
+            && request.resource.data.status == state;
+        }
+
+        function validRevision(previous) {
+          return request.resource.data.schema == 3 && request.resource.data.revision is int
+            && request.resource.data.revision == previous + 1;
+        }
+
+        allow read: if owns(uid);
+        allow create: if owns(uid) && validRevision(0) && (validChat() || validMarker('deleting'));
+        allow update: if owns(uid) && validRevision(resource.data.get('revision', 0))
+          && ((resource.data.get('status', 'active') == 'active'
+              && (validMarker('deleting') || (validChat()
+                && (resource.data.get('schema', 1) != 3
+                  || request.resource.data.messageCount >= resource.data.messageCount))))
+            || (resource.data.get('status', 'active') == 'deleting' && validMarker('deleted')));
 
         match /messages/{messageId} {
-          allow read, delete: if owns(uid);
-          allow create, update: if owns(uid)
-            && request.resource.data.keys().hasOnly(['role', 'content', 'index'])
-            && request.resource.data.role in ['user', 'assistant']
-            && request.resource.data.content is string && request.resource.data.content.size() <= 131072
-            && request.resource.data.index is int && request.resource.data.index >= 0;
+          function parentPath() {
+            return /databases/$(database)/documents/users/$(uid)/conversations/$(chatId);
+          }
+
+          function validMessage() {
+            let parent = getAfter(parentPath()).data;
+            let msg = request.resource.data;
+            return parent.status == 'active' && parent.schema == 3
+              && (!exists(parentPath()) || parent.revision > get(parentPath()).data.get('revision', 0))
+              && msg.keys().hasOnly(['role', 'content', 'index'])
+              && msg.role in ['user', 'assistant']
+              && msg.content is string && msg.content.size() <= 131072
+              && msg.index is int && msg.index >= 0 && msg.index < parent.messageCount;
+          }
+
+          allow read: if owns(uid);
+          allow create: if owns(uid) && validMessage();
+          allow update: if owns(uid) && validMessage()
+            && get(parentPath()).data.get('schema', 1) != 3
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['index']);
+          allow delete: if owns(uid) && get(parentPath()).data.status == 'deleting';
         }
       }
     }

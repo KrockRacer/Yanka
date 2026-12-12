@@ -11,10 +11,13 @@ import {
 import { useAuth } from './AuthContext'
 import { useConversationStore } from '../hooks/useConversationStore'
 import {
+  clearLocalConversations,
   transferSelected,
   hasLocalConversations,
 } from '../lib/conversations/localStore'
 import { toSummary, type Conversation, type ConversationSummary } from '../lib/types'
+
+type SaveState = 'saving' | 'saved' | 'failed'
 
 type ChatsContextValue = {
   conversations: ConversationSummary[]
@@ -22,7 +25,10 @@ type ChatsContextValue = {
   error: boolean
   refresh: () => Promise<void>
   getConversation: (id: string) => Promise<Conversation | null>
-  saveConversation: (conversation: Conversation) => Promise<void>
+  saves: ReadonlyMap<string, SaveState>
+  saveConversation: (conversation: Conversation) => Promise<boolean>
+  retrySave: (id: string) => void
+  clearGuestHistory: () => void
   removeConversation: (id: string) => Promise<void>
   migrationAvailable: boolean
   migrationRunning: boolean
@@ -58,6 +64,10 @@ function StoreChatsProvider({ children, store }: {
     user && !user.isAnonymous && hasLocalConversations() ? 'session' : null,
   )
   const requestRef = useRef(0)
+  const [saves, setSaves] = useState<Map<string, SaveState>>(() => new Map())
+  const drafts = useRef(new Map<string, Conversation>())
+  const writes = useRef(new Map<string, Promise<boolean>>())
+  const removing = useRef(new Set<string>())
   const migrationAvailable = !!user && !user.isAnonymous && migration !== null
   const legacyMigration = migration === 'legacy'
   const showMigration = useCallback((legacy: boolean) => {
@@ -71,11 +81,13 @@ function StoreChatsProvider({ children, store }: {
     try {
       const items = await store.list()
       if (requestRef.current !== requestId) return
-      setConversations(sortConversations(items))
+      const merged = new Map(items.map(item => [item.id, item]))
+      for (const [id, chat] of drafts.current) merged.set(id, toSummary(chat))
+      setConversations(sortConversations([...merged.values()]))
       setError(false)
     } catch {
       if (requestRef.current !== requestId) return
-      setConversations([])
+      setConversations([...drafts.current.values()].map(toSummary))
       setError(true)
     } finally {
       if (requestRef.current === requestId) setLoading(false)
@@ -95,26 +107,81 @@ function StoreChatsProvider({ children, store }: {
   }, [refresh])
 
   const getConversation = useCallback(async (id: string) => {
-    try {
-      return await store.get(id)
-    } catch {
-      return null
-    }
+    return drafts.current.get(id) ?? store.get(id)
   }, [store])
 
-  const saveConversation = useCallback(async (conversation: Conversation) => {
-    await store.save(conversation)
-    setConversations((current) =>
-      sortConversations([
-        toSummary(conversation),
-        ...current.filter((item) => item.id !== conversation.id),
-      ]),
-    )
-  }, [store])
+  const showSummary = useCallback((summary: ConversationSummary) => {
+    setConversations(current => sortConversations([
+      summary, ...current.filter(item => item.id !== summary.id),
+    ]))
+  }, [])
+
+  const saveConversation = useCallback((conversation: Conversation) => {
+    const { id } = conversation
+    if (removing.current.has(id)) return Promise.resolve(false)
+    drafts.current.set(id, conversation)
+    showSummary(toSummary(conversation))
+    setSaves(current => new Map(current).set(id, 'saving'))
+
+    // Keep only the newest unsaved snapshot. One slow write must never
+    // finish after the answer and replace it with an earlier question.
+    const previous = writes.current.get(id)
+    const write = async () => {
+      if (previous) await previous
+      if (drafts.current.get(id) !== conversation) return false
+      try {
+        const summary = await store.save(conversation)
+        if (drafts.current.get(id) === conversation) {
+          drafts.current.delete(id)
+          if (summary) showSummary(summary)
+          setSaves(current => new Map(current).set(id, 'saved'))
+        }
+        return true
+      } catch {
+        if (drafts.current.get(id) === conversation) {
+          setSaves(current => new Map(current).set(id, 'failed'))
+        }
+        return false
+      }
+    }
+    const task = write()
+    writes.current.set(id, task)
+    void task.then(() => {
+      if (writes.current.get(id) === task) writes.current.delete(id)
+    })
+    return task
+  }, [store, showSummary])
+
+  const retrySave = useCallback((id: string) => {
+    const chat = drafts.current.get(id)
+    if (chat && !writes.current.has(id)) void saveConversation(chat)
+  }, [saveConversation])
+
+  const clearGuestHistory = useCallback(() => {
+    clearLocalConversations()
+    if (user && !user.isAnonymous) return
+    drafts.current.clear()
+    setSaves(new Map())
+    void refresh()
+  }, [refresh, user])
 
   const removeConversation = useCallback(async (id: string) => {
-    await store.remove(id)
-    setConversations((current) => current.filter((item) => item.id !== id))
+    if (removing.current.has(id)) return
+    removing.current.add(id)
+    try {
+      await writes.current.get(id)
+      await store.remove(id)
+      drafts.current.delete(id)
+      setSaves(current => {
+        const next = new Map(current)
+        next.delete(id)
+        return next
+      })
+      setConversations(current => current.filter(item => item.id !== id))
+    } catch (reason) {
+      removing.current.delete(id)
+      throw reason
+    }
   }, [store])
 
   const migrateLocalConversations = useCallback(async (ids: ReadonlySet<string>) => {
@@ -138,7 +205,10 @@ function StoreChatsProvider({ children, store }: {
       error,
       refresh,
       getConversation,
+      saves,
       saveConversation,
+      retrySave,
+      clearGuestHistory,
       removeConversation,
       migrationAvailable,
       legacyMigration,
@@ -153,7 +223,10 @@ function StoreChatsProvider({ children, store }: {
       error,
       refresh,
       getConversation,
+      saves,
       saveConversation,
+      retrySave,
+      clearGuestHistory,
       removeConversation,
       migrationAvailable,
       legacyMigration,

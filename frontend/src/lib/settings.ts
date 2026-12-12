@@ -104,10 +104,9 @@ const MIN_ACCENT_LINE_CONTRAST = 3.1
 const MIN_AMBIENT_ACCENT_LUMINANCE = 0.06
 
 export function getAccentContrast(hex: string): string {
-  const luminance = relativeLuminance(hexToRgb(hex))
-  const whiteContrast = 1.05 / (luminance + 0.05)
-  const blackContrast = (luminance + 0.05) / 0.05
-  return whiteContrast >= blackContrast ? '#ffffff' : '#17191d'
+  const background = hexToRgb(hex)
+  if (contrastRatio(background, WHITE) >= 4.5) return '#ffffff'
+  return contrastRatio(background, hexToRgb('#17191d')) >= 4.5 ? '#17191d' : '#000000'
 }
 
 export function getAccentLine(hex: string, effectiveDark: boolean): string {

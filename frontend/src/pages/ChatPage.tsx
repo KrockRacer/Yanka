@@ -11,6 +11,7 @@ import { getUiText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 import { buildChatHistory, MAX_MESSAGE_CHARS } from '../lib/chatHistory'
 import { knowledgeAppendix, knowledgeLabels } from '../lib/knowledge'
+import { chatStatus } from '../lib/chatStatus'
 import { privacy } from '../lib/privacy'
 import { rememberGuestChats } from '../lib/conversations/localStore'
 import { serviceFeatures } from '../firebase'
@@ -27,6 +28,7 @@ import type { ChatErrorState, Conversation, Message, SSEEvent } from '../lib/typ
 const API_URL = '/api/v1/chat/stream'
 const FIRST_EVENT_TIMEOUT_MS = 30_000
 const TOTAL_TIMEOUT_MS = 120_000
+const INITIAL_SAVE_GRACE_MS = 1200
 const SCROLL_STICK_THRESHOLD = 80
 
 type ChatRequestSnapshot = {
@@ -109,7 +111,7 @@ export default function ChatPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { getChatIdToken, user } = useAuth()
-  const { getConversation, saveConversation } = useChats()
+  const { getConversation, saveConversation, saves, retrySave } = useChats()
   const { settings } = useSettings()
   const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const isFinePointer = useMediaQuery('(pointer: fine)')
@@ -121,6 +123,11 @@ export default function ChatPage() {
 
   const [activeChat, setActiveChat] = useState<Conversation>(createDraftConversation)
   const [loadingChat, setLoadingChat] = useState(Boolean(id))
+  const [loadError, setLoadError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [copyStatus, setCopyStatus] = useState<'copied' | 'copyError' | null>(null)
+  const statusText = chatStatus[settings.language]
+  const saveState = saves.get(activeChat.id)
   const [notFound, setNotFound] = useState(false)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -152,6 +159,9 @@ export default function ChatPage() {
   const retryTimerRef = useRef<number | undefined>(undefined)
 
   const isAnonymous = user?.isAnonymous ?? true
+  const savedLabel = isAnonymous
+    ? (rememberGuestChats() ? statusText.tab : statusText.memory)
+    : statusText.saved
   const guestLimitBlocked = isAnonymous && guestLimitReached
   const showRemaining = !loading && isAnonymous && remaining !== null && remaining <= 3
 
@@ -291,6 +301,8 @@ export default function ChatPage() {
           : t[error.kind])
 
   useEffect(() => {
+    setLoadError(false)
+    setCopyStatus(null)
     if (id && justCreatedRef.current === id) {
       justCreatedRef.current = null
       activeChatIdRef.current = id
@@ -349,14 +361,14 @@ export default function ChatPage() {
       .catch(() => {
         if (cancelled || requestIdRef.current !== loadRequestId) return
         activeChatIdRef.current = null
-        setNotFound(true)
+        setLoadError(true)
         setLoadingChat(false)
       })
 
     return () => {
       cancelled = true
     }
-  }, [id, cancelScheduledScroll, clearRetryLock])
+  }, [id, loadAttempt, cancelScheduledScroll, clearRetryLock])
 
   useEffect(() => () => {
     requestIdRef.current += 1
@@ -437,16 +449,14 @@ export default function ChatPage() {
     setLoading(true)
     clearRetryLock()
 
-    try {
-      await saveConversation(baseChat)
-    } catch {
-      // The conversation still works in memory when persistence is unavailable.
-    }
-
-    if (!isCurrent()) return
-
+    setCopyStatus(null)
     const controller = new AbortController()
     controllerRef.current = controller
+    const { signal } = controller
+    function checkActive() {
+      signal.throwIfAborted()
+      if (!isCurrent()) throw new DOMException('Chat changed', 'AbortError')
+    }
     let answer = ''
     let appendix = ''
     let receivedDoneEvent = false
@@ -560,8 +570,26 @@ export default function ChatPage() {
     try {
       let idToken: string
       try {
-        idToken = await getChatIdToken()
+        // Start auth and persistence together. A slow store gets a short
+        // head start, but cannot hold the composer or block Stop indefinitely.
+        const initialSave = animateNewMessages ? saveConversation(baseChat) : Promise.resolve(true)
+        let graceTimer: number | undefined
+        const grace = new Promise<void>(resolve => {
+          graceTimer = window.setTimeout(resolve, INITIAL_SAVE_GRACE_MS)
+        })
+        const cancelled = new Promise<never>((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        })
+        try {
+          const prepared = Promise.all([getChatIdToken(), Promise.race([initialSave, grace])])
+          const [token] = await Promise.race([prepared, cancelled])
+          checkActive()
+          idToken = token
+        } finally {
+          window.clearTimeout(graceTimer)
+        }
       } catch (reason) {
+        checkActive()
         throw {
           kind: 'auth',
           auth: classifyAuthFailure(reason),
@@ -584,8 +612,10 @@ export default function ChatPage() {
         }),
       })
 
+      checkActive()
       if (!response.ok) {
         const rawBody = await response.text().catch(() => '')
+        checkActive()
         const info = parseServerErrorResponse(rawBody)
         console.error('Chat API request failed', { status: response.status, code: info.code })
 
@@ -625,6 +655,7 @@ export default function ChatPage() {
 
       while (true) {
         const { value, done } = await reader.read()
+        checkActive()
         buffer += decoder.decode(value, { stream: !done })
         buffer = buffer.replace(/\r\n/g, '\n')
 
@@ -668,11 +699,7 @@ export default function ChatPage() {
       lastRequestRef.current = null
       setCanRetry(false)
 
-      try {
-        await saveConversation(finishedChat)
-      } catch {
-        // The answer stays visible even when saving fails.
-      }
+      void saveConversation(finishedChat)
     } catch (reason) {
       if (!isCurrent()) return
 
@@ -698,11 +725,7 @@ export default function ChatPage() {
           lastRequestRef.current = null
           setCanRetry(false)
 
-          try {
-            await saveConversation(stoppedChat)
-          } catch {
-            // The partial answer stays visible even when saving fails.
-          }
+          if (stoppedChat !== baseChat) void saveConversation(stoppedChat)
           return
         }
 
@@ -727,17 +750,16 @@ export default function ChatPage() {
             messages: [...baseMessages, { id: assistantId, role: 'assistant', content: answer }],
             updatedAt: Date.now(),
           }
-        : guestDenied
+        : guestDenied && animateNewMessages
           ? snapshot.previousChat
           : baseChat
 
       setActiveChat(fallbackChat)
 
-      try {
-        await saveConversation(fallbackChat)
-      } catch {
-        // Keep the answer visible even when saving fails.
-      }
+      // Keep every partial answer as its own message. A retry sends the
+      // original question and context, without duplicating them in the chat.
+      if (answer.trim()) lastRequestRef.current = { ...snapshot, baseChat: fallbackChat }
+      if (fallbackChat !== baseChat) void saveConversation(fallbackChat)
     } finally {
       clearTimers()
       if (controllerRef.current === controller) {
@@ -811,6 +833,26 @@ export default function ChatPage() {
     stickRef.current = true
     smoothScrollRef.current = true
     await requestAnswer(snapshot, false)
+  }
+
+  async function copyChat() {
+    try {
+      await navigator.clipboard.writeText(activeChat.messages.map(message => message.content).join('\n\n'))
+      setCopyStatus('copied')
+    } catch {
+      setCopyStatus('copyError')
+    }
+  }
+
+  if (loadError) {
+    return (
+      <div className="chat-not-found" role="alert">
+        <h1>{statusText.loadError}</h1>
+        <button type="button" className="button-primary" onClick={() => setLoadAttempt(n => n + 1)}>
+          {pageText.historyRetry}
+        </button>
+      </div>
+    )
   }
 
   if (notFound) {
@@ -937,6 +979,15 @@ export default function ChatPage() {
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12m0 0 5-5m-5 5-5-5" /></svg>
         </button>
 
+        {saveState === 'failed' && (
+          <div className="save-warning" role="alert">
+            <span>{statusText.failed}</span>
+            <button type="button" onClick={() => retrySave(activeChat.id)}>{statusText.retrySave}</button>
+            <button type="button" onClick={() => void copyChat()}>{statusText.copy}</button>
+            {copyStatus && <span role="status">{statusText[copyStatus]}</span>}
+          </div>
+        )}
+
         {errorMessage && (
           <div className="error-message" role="alert">
             <span>{errorMessage}</span>
@@ -1042,6 +1093,9 @@ export default function ChatPage() {
             {notice.model} {serviceFeatures ? serviceFeatures.knowledge_enabled ? notice.wiki : notice.wikiOff : notice.unknown}
             {' '}{isAnonymous ? rememberGuestChats() ? notice.tab : notice.guest : notice.cloud}{' '}
           </>}
+          {saveState && saveState !== 'failed' && (!loading || saveState === 'saving') && <span role="status" className="save-status">
+            {saveState === 'saving' ? statusText.saving : savedLabel} ·{' '}
+          </span>}
           <Link to="/privacy">{notice.title}</Link> · {t.disclaimer}
         </p>
       </div>

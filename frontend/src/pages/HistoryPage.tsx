@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
+import { chatStatus } from '../lib/chatStatus'
 import { getPageText } from '../i18n.pages'
 
 const LOCALES = {
@@ -27,7 +28,7 @@ export default function HistoryPage() {
     try {
       await removeConversation(id)
     } catch {
-      window.alert(text.errors.generic)
+      window.alert(chatStatus[settings.language].removeError)
     }
   }
 

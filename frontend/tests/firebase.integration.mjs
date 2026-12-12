@@ -33,7 +33,7 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
   const other = client('other')
   const vite = await createServer({
     configFile: false,
-    envFile: false,
+    envDir: false,
     server: { middlewareMode: true, ws: false },
   })
   t.after(() => Promise.all([deleteApp(owner.app), deleteApp(other.app), vite.close()]))
@@ -88,7 +88,7 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
   // Saving through the application store migrates the inline representation.
   await store.save(loaded)
   const migrated = (await getDoc(doc(owner.db, chat))).data()
-  assert.equal(migrated.schema, 2)
+  assert.equal(migrated.schema, 3)
   assert.equal(migrated.messages, undefined)
   assert.deepEqual((await store.get('example')).messages, loaded.messages)
   assert.equal((await getDoc(doc(owner.db, message))).data().content, 'Preserved')
@@ -96,6 +96,58 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
     setDoc(doc(owner.db, message), { role: 'system', content: 'Invalid', index: 0 }),
     { code: 'permission-denied' },
   )
+
+  // Two independent clients of the same account append from the same revision.
+  const second = client('second')
+  t.after(() => deleteApp(second.app))
+  await signInWithEmailAndPassword(second.auth, email, password)
+  const tab = createFirestoreConversationStore(user.uid, second.db)
+  const original = { ...loaded, id: 'concurrent' }
+  await store.save(original)
+  const otherCopy = await tab.get(original.id)
+  const append = (c, id) => ({ ...c, messages: [...c.messages, { id, role: 'user', content: id }] })
+  await Promise.all([store.save(append(original, 'a')), tab.save(append(otherCopy, 'b'))])
+  const combined = await store.get(original.id)
+  assert.deepEqual(combined.messages.map(m => m.id).sort(), ['a', 'b', 'message1'])
+  const parent = doc(owner.db, `users/${user.uid}/conversations/concurrent`)
+  assert.equal((await getDoc(parent)).data().messageCount, 3)
+  for (const [index, item] of combined.messages.entries()) {
+    assert.equal((await getDoc(doc(parent, 'messages', item.id))).data().index, index)
+  }
+  await store.remove(original.id)
+  await assert.rejects(tab.save(append(otherCopy, 'late')), /deleted/)
+  await assert.rejects(setDoc(parent, migrated), { code: 'permission-denied' })
+  assert.equal(await tab.get(original.id), null)
+  assert.equal((await getDoc(doc(parent, 'messages', 'a'))).exists(), false)
+  assert.equal((await getDoc(parent)).data().status, 'deleted')
+  const long = { ...loaded, id: 'long', messages: Array.from({ length: 460 },
+    (_, index) => ({ id: 'm' + index, role: 'user', content: String(index) })) }
+  await store.save(long)
+  assert.equal((await tab.get('long')).messages.length, 460)
+  await store.remove('long')
+  assert.equal(await tab.get('long'), null)
+
+  // A schema 2 client could leave duplicate indices and an outdated count.
+  const old = `users/${user.uid}/conversations/old-schema`
+  const seed = async (target, fields) => {
+    const result = await fetch(`${admin}/${target}`, {
+      method: 'PATCH', headers, body: JSON.stringify({ fields }),
+    })
+    assert.equal(result.status, 200)
+  }
+  await seed(old, {
+    schema: { integerValue: '2' }, messageCount: { integerValue: '1' },
+    title: { stringValue: 'Old' }, createdAt: { integerValue: '1' }, updatedAt: { integerValue: '2' },
+  })
+  for (const id of ['one', 'two']) {
+    await seed(`${old}/messages/${id}`, {
+      role: { stringValue: 'user' }, content: { stringValue: id }, index: { integerValue: '0' },
+    })
+  }
+  await store.save(append(await store.get('old-schema'), 'three'))
+  const repaired = await tab.get('old-schema')
+  assert.deepEqual(repaired.messages.map(m => m.id), ['one', 'two', 'three'])
+  assert.equal((await getDoc(doc(owner.db, old))).data().messageCount, 3)
 
   await signOut(other.auth)
   await createUserWithEmailAndPassword(other.auth, `other-${crypto.randomUUID()}@example.test`, password)

@@ -91,3 +91,35 @@ test('database names and public configuration must match exactly', () => {
   assert.throws(() => verifyTarget(config, 'demo-other', ''))
   assert.throws(() => verifyTarget({ ...config, knowledge_enabled: 'false' }, 'demo-yanka'))
 })
+
+test('a failed tab write remains recoverable and a failed delete leaves the chat intact', async () => {
+  globalThis.sessionStorage = storage()
+  const page = await newPage()
+  const store = page.localConversationStore
+  page.setRememberGuestChats(true)
+  const set = sessionStorage.setItem
+  sessionStorage.setItem = () => { throw new Error('full') }
+  await assert.rejects(store.save(chat('reply')), /full/)
+  assert.deepEqual(await store.get('reply'), chat('reply'))
+  await assert.rejects(store.remove('reply'), /full/)
+  assert.deepEqual(await store.get('reply'), chat('reply'))
+  sessionStorage.setItem = set
+  await store.save(await store.get('reply'))
+  assert.deepEqual(await (await newPage()).localConversationStore.get('reply'), chat('reply'))
+})
+
+test('interrupted imports reuse the same target chat and message IDs on retry', async () => {
+  globalThis.sessionStorage = storage()
+  const page = await newPage()
+  await page.localConversationStore.save(chat('transfer'))
+  const attempts = []
+  const destination = { save: async copy => {
+    attempts.push(copy)
+    if (attempts.length === 1) throw Error('interrupted')
+  } }
+  const transfer = () => page.transferSelected(destination, new Set(['transfer']), false)
+  await assert.rejects(transfer(), /interrupted/)
+  await transfer()
+  assert.deepEqual(attempts[0], attempts[1])
+  assert.equal(page.hasLocalConversations(), false)
+})

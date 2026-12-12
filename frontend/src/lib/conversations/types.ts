@@ -5,7 +5,7 @@ export type ConversationStore = {
   /** Chat list for the sidebar and history, newest first, without message bodies. */
   list: () => Promise<ConversationSummary[]>
   get: (id: string) => Promise<Conversation | null>
-  save: (conversation: Conversation) => Promise<void>
+  save: (conversation: Conversation) => Promise<ConversationSummary | void>
   remove: (id: string) => Promise<void>
 }
 

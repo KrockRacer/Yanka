@@ -64,14 +64,9 @@
           function getContrastColor(hex) {
             var rgb = hexToRgb(hex);
             var L = relativeLuminance(rgb);
-            var Lw = 1.0;
-            var Lb = 0.0;
-            var cw = contrastRatio(L, Lw);
-            var cb = contrastRatio(L, Lb);
-            if (cw >= cb) {
-              return '#ffffff';
-            }
-            return '#17191d';
+            if (contrastRatio(L, 1) >= 4.5) return '#ffffff';
+            var ink = relativeLuminance(hexToRgb('#17191d'));
+            return contrastRatio(L, ink) >= 4.5 ? '#17191d' : '#000000';
           }
 
           root.dataset.theme = dark ? 'dark' : 'light';
