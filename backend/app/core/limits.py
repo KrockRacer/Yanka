@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ class LimitStore:
     """SQLite storage for guest and daily chat counters."""
 
     def __init__(self, db_path: str, salt: str, tz_name: str = "Europe/Minsk") -> None:
-        if not salt:
+        if not salt.strip():
             raise RuntimeError(
                 "RATE_LIMIT_SALT is not configured: set a non-empty secret "
                 "to enable chat limits"
@@ -106,6 +107,29 @@ class LimitStore:
         os.makedirs(parent, mode=0o700, exist_ok=True)
         with contextlib.suppress(OSError):
             os.chmod(parent, 0o700)
+
+    def check_ready(self) -> bool:
+        """Check an existing store without creating a database or spending quota."""
+        uri = Path(self.db_path).resolve().as_uri() + "?mode=rw"
+        with contextlib.closing(
+            sqlite3.connect(uri, uri=True, timeout=0.25, isolation_level=None)
+        ) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                version = db.execute(
+                    "SELECT value FROM meta WHERE key = 'schema_version'"
+                ).fetchone()
+                if version != (str(SCHEMA_VERSION),):
+                    return False
+                db.execute("SELECT uid, used, first_seen, last_seen FROM guest_usage LIMIT 0")
+                db.execute("SELECT uid, day, used FROM user_daily LIMIT 0")
+                db.execute("SELECT ip_hash, day, used, guest_used FROM ip_daily LIMIT 0")
+                db.execute("SELECT day, used FROM global_daily LIMIT 0")
+                db.execute("SELECT day, calls FROM provider_calls_daily LIMIT 0")
+                db.execute("UPDATE global_daily SET used = used WHERE 0")
+                return True
+            finally:
+                db.rollback()
 
     def _connect(self, *, configure_journal: bool = False) -> sqlite3.Connection:
         connection = sqlite3.connect(

@@ -93,6 +93,7 @@ function getCodeErrorMessage(
     case 'model_unavailable': return t.errorModelUnavailable
     case 'quota_exceeded': return t.errorQuotaExceeded
     case 'llm_unavailable': return t.errorLlmUnavailable
+    case 'provider_request_error': return t.apiErrorBadRequest
     case 'provider_auth_error': return t.errorProviderAuthError
     case 'llm_timeout': return t.errorLlmTimeout
     case 'rate_limited': return t.errorRateLimited

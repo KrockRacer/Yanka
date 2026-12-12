@@ -180,11 +180,12 @@ export function loadSettings(): AppSettings {
   return { ...DEFAULT_SETTINGS }
 }
 
-export function saveSettingsLocal(settings: AppSettings): void {
+export function saveSettingsLocal(settings: AppSettings): boolean {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+    return true
   } catch {
-    // Storage can be unavailable or full; the app still keeps settings in memory.
+    return false
   }
 }
 

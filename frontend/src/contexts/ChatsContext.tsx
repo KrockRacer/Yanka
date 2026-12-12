@@ -13,7 +13,8 @@ import { useConversationStore } from '../hooks/useConversationStore'
 import {
   clearLocalConversations,
   transferSelected,
-  hasLocalConversations,
+  deferMigration,
+  shouldOfferMigration,
 } from '../lib/conversations/localStore'
 import { toSummary, type Conversation, type ConversationSummary } from '../lib/types'
 
@@ -61,7 +62,7 @@ function StoreChatsProvider({ children, store }: {
   const [error, setError] = useState(false)
   const [migrationRunning, setMigrationRunning] = useState(false)
   const [migration, setMigration] = useState<'session' | 'legacy' | null>(() =>
-    user && !user.isAnonymous && hasLocalConversations() ? 'session' : null,
+    user && !user.isAnonymous && shouldOfferMigration(user.uid) ? 'session' : null,
   )
   const requestRef = useRef(0)
   const [saves, setSaves] = useState<Map<string, SaveState>>(() => new Map())
@@ -188,7 +189,7 @@ function StoreChatsProvider({ children, store }: {
     if (!user || user.isAnonymous || migrationRunning || !ids.size) return
     setMigrationRunning(true)
     try {
-      await transferSelected(store, ids, legacyMigration)
+      await transferSelected(store, ids, legacyMigration, user.uid)
       setMigration(null)
     } finally {
       setMigrationRunning(false)
@@ -196,7 +197,10 @@ function StoreChatsProvider({ children, store }: {
     }
   }, [migrationRunning, refresh, store, user, legacyMigration])
 
-  const dismissMigration = useCallback(() => setMigration(null), [])
+  const dismissMigration = useCallback(() => {
+    if (user && !user.isAnonymous && !legacyMigration) deferMigration(user.uid)
+    setMigration(null)
+  }, [user, legacyMigration])
 
   const value = useMemo<ChatsContextValue>(
     () => ({

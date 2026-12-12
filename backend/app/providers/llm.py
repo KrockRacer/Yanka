@@ -7,7 +7,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 
 from app.core.config import settings
-from app.providers.errors import LLM_UNAVAILABLE, LLMError
+from app.providers.errors import LLM_UNAVAILABLE, MODEL_UNAVAILABLE, LLMError
 from app.providers.gemini import GeminiProvider, ProviderCallHook
 
 logger = logging.getLogger(__name__)
@@ -179,6 +179,8 @@ class GeminiLLM:
                         time.monotonic() - started,
                     )
 
+                    if exc.code == MODEL_UNAVAILABLE:
+                        break  # Only another model can resolve a missing model.
                     if not exc.transient:
                         raise
 

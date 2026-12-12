@@ -38,6 +38,13 @@ export type PageText = {
   aboutEyebrow: string
   aboutTitle: string
   aboutLead: string
+  aboutSources: {
+    wikiOn: string
+    wikiOff: string
+    rulesOn: string
+    rulesOff: string
+    unknown: string
+  }
   aboutBlocks: {
     title: string
     text: string
@@ -211,20 +218,27 @@ export const pageTranslations: Record<Language, PageText> = {
     aboutEyebrow: 'ПРА ПРАЕКТ',
     aboutTitle: 'Янка — гэта беларускамоўны AI-\u2060памочнік',
     aboutLead: 'Праект ствараецца, каб беларуская мова была зручнай і натуральнай у штодзённай працы з AI.',
+    aboutSources: {
+      wikiOn: 'Пошук у беларускай Вікіпедыі ўключаны.',
+      wikiOff: 'Пошук у беларускай Вікіпедыі выключаны.',
+      rulesOn: 'Лакальны даведнік па беларускай мове ўключаны.',
+      rulesOff: 'Лакальны даведнік па беларускай мове выключаны.',
+      unknown: 'Не ўдалося праверыць, ці ўключаны пошук у беларускай Вікіпедыі і даведнік па мове.',
+    },
     aboutBlocks: [
       {
         title: 'Мова, правілы, гісторыя.',
-        text: 'Янка размаўляе па-\u2060беларуску па змаўчанні: тлумачыць правілы правапісу і граматыкі, расказвае пра гісторыю і культуру Беларусі, арыентуецца ў беларускім медыяполі і інтэрнэце. Яна можа памыляцца, таму важныя факты лепш правяраць.',
+        text: 'Янка па змаўчанні адказвае па-беларуску. Яна можа памыляцца, таму важныя факты лепш правяраць.',
         alt: 'Хлопчык у зялёным світары вітае з сяброўскім жэстам',
         points: [
           'Тлумачыць правапіс і граматыку з прыкладамі.',
           'Расказвае пра гісторыю і культуру Беларусі.',
-          'Дапамагае арыентавацца ў беларускіх медыя.',
+          'Янка не шукае свежыя навіны. Правер дату і першакрыніцу.',
         ],
       },
       {
-        title: 'Гісторыя дыялогаў заўсёды пад рукой.',
-        text: 'Размовы захоўваюцца ў тваім акаўнце, таму да іх можна вярнуцца з тэлефона, планшэта ці камп’ютара. Тэму, колер і памер тэксту можна наладзіць пад сябе.',
+        title: 'Гісторыя размоў у акаўнце.',
+        text: 'Захаваныя размовы можна адкрыць на іншай прыладзе пасля ўваходу. Гасцявыя чаты застаюцца ў гэтай укладцы. Каб перанесці іх у акаўнт, выберы патрэбныя чаты ў наладах.',
         alt: 'Дзяўчына ў кафэ трымае тэлефон у руцэ',
         points: [
           'Захоўвае гісторыю дыялогаў у акаўнце.',
@@ -408,20 +422,27 @@ export const pageTranslations: Record<Language, PageText> = {
     aboutEyebrow: 'О ПРОЕКТЕ',
     aboutTitle: 'Янка — белорусскоязычный AI-\u2060помощник',
     aboutLead: 'Проект создаётся, чтобы белорусский язык был удобным и естественным в повседневной работе с AI.',
+    aboutSources: {
+      wikiOn: 'Поиск в белорусской Википедии включён.',
+      wikiOff: 'Поиск в белорусской Википедии выключен.',
+      rulesOn: 'Локальный справочник по белорусскому языку включён.',
+      rulesOff: 'Локальный справочник по белорусскому языку выключен.',
+      unknown: 'Не удалось проверить, включены ли поиск в белорусской Википедии и справочник по языку.',
+    },
     aboutBlocks: [
       {
         title: 'Язык, правила, история.',
-        text: 'Янка по умолчанию говорит по-\u2060белорусски: объясняет правила орфографии и грамматики, рассказывает об истории и культуре Беларуси, ориентируется в белорусских медиа и интернете. Она может ошибаться, поэтому важные факты лучше проверять.',
+        text: 'По умолчанию Янка отвечает по-белорусски. Она может ошибаться, поэтому важные факты лучше проверять.',
         alt: 'Мальчик в зелёном свитере приветствует дружеским жестом',
         points: [
           'Объясняет орфографию и грамматику с примерами.',
           'Рассказывает об истории и культуре Беларуси.',
-          'Помогает ориентироваться в белорусских медиа.',
+          'Янка не ищет свежие новости. Проверь дату и первоисточник.',
         ],
       },
       {
-        title: 'История диалогов всегда под рукой.',
-        text: 'Разговоры сохраняются в твоём аккаунте, поэтому к ним можно вернуться с телефона, планшета или компьютера. Тему, цвет и размер текста можно настроить под себя.',
+        title: 'История разговоров в аккаунте.',
+        text: 'Сохранённые разговоры можно открыть на другом устройстве после входа. Гостевые чаты остаются в этой вкладке. Чтобы перенести их в аккаунт, выбери нужные чаты в настройках.',
         alt: 'Девушка в кафе держит телефон в руке',
         points: [
           'Сохраняет историю диалогов в аккаунте.',
@@ -605,20 +626,27 @@ export const pageTranslations: Record<Language, PageText> = {
     aboutEyebrow: 'ABOUT THE PROJECT',
     aboutTitle: 'Yanka is a Belarusian-speaking AI assistant',
     aboutLead: 'The project exists to make Belarusian convenient and natural in everyday work with AI.',
+    aboutSources: {
+      wikiOn: 'Belarusian Wikipedia search is on.',
+      wikiOff: 'Belarusian Wikipedia search is off.',
+      rulesOn: 'The local Belarusian language guide is on.',
+      rulesOff: 'The local Belarusian language guide is off.',
+      unknown: 'We couldn’t verify whether Belarusian Wikipedia search and the language guide are enabled.',
+    },
     aboutBlocks: [
       {
         title: 'Language, rules, history.',
-        text: 'Yanka speaks Belarusian by default: she explains spelling and grammar rules, talks about the history and culture of Belarus, and navigates Belarusian media and the internet. She can make mistakes, so important facts are worth checking.',
+        text: 'Yanka answers in Belarusian by default. She can make mistakes, so double-check important facts.',
         alt: 'A boy in a green sweater greets with a friendly gesture',
         points: [
           'Explains spelling and grammar with examples.',
           'Talks about the history and culture of Belarus.',
-          'Helps you navigate Belarusian media.',
+          'Yanka doesn’t search live news. Check the date and original source.',
         ],
       },
       {
-        title: 'Conversation history always at hand.',
-        text: 'Conversations are stored in your account, so you can return to them from a phone, tablet, or computer. You can adjust the theme, color, and text size to suit you.',
+        title: 'Conversation history in your account.',
+        text: 'Sign in on another device to open saved conversations. Guest chats stay in this tab. Choose which chats to transfer to your account in settings.',
         alt: 'A girl in a café holding a phone',
         points: [
           'Saves conversation history in your account.',

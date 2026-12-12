@@ -10,6 +10,7 @@ from app.providers.errors import (
     LLM_UNAVAILABLE,
     MODEL_UNAVAILABLE,
     PROVIDER_AUTH_ERROR,
+    PROVIDER_REQUEST_ERROR,
     QUOTA_EXCEEDED,
     LLMError,
 )
@@ -34,7 +35,7 @@ class GeminiProvider:
         model: str,
         on_provider_call: ProviderCallHook | None = None,
     ) -> None:
-        if not settings.gemini_api_key:
+        if not settings.gemini_api_key.strip():
             raise LLMError(
                 LLM_UNAVAILABLE,
                 reason="GEMINI_API_KEY is not configured",
@@ -42,7 +43,13 @@ class GeminiProvider:
 
         self.model = model
         self.on_provider_call = on_provider_call
-        self._client = genai.Client(api_key=settings.gemini_api_key)
+        self._client = genai.Client(
+            api_key=settings.gemini_api_key,
+            # Each request must pass through the budget hook, including retries.
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1)
+            ),
+        )
 
     def set_provider_call_hook(self, hook: ProviderCallHook | None) -> None:
         self.on_provider_call = hook
@@ -90,14 +97,13 @@ class GeminiProvider:
         if exc.code != 400:
             return False
         text = (exc.message or str(exc)).lower()
-        return "thinking" in text or "thought" in text
+        return "thinkinglevel" in "".join(c for c in text if c.isalnum())
 
     @staticmethod
     def _llm_error(exc: errors.APIError) -> LLMError:
         if exc.code == 404:
             return LLMError(
                 MODEL_UNAVAILABLE,
-                transient=True,
                 reason=f"provider 404 {exc.status}",
             )
 
@@ -124,8 +130,15 @@ class GeminiProvider:
                 reason=f"provider {exc.code} {exc.status}",
             )
 
+        details = exc.details if isinstance(exc.details, dict) else {}
+        error = details.get("error", details)
+        reasons = error.get("details") if isinstance(error, dict) else None
+        invalid_key = isinstance(reasons, list) and any(
+            isinstance(item, dict) and item.get("reason") == "API_KEY_INVALID"
+            for item in reasons
+        )
         return LLMError(
-            PROVIDER_AUTH_ERROR,
+            PROVIDER_AUTH_ERROR if exc.code in (401, 403) or invalid_key else PROVIDER_REQUEST_ERROR,
             reason=f"provider {exc.code} {exc.status}",
         )
 

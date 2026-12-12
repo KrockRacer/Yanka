@@ -69,8 +69,7 @@ export default function LandingPage() {
 
       <section className="landing-features">
         <div className="landing-section-heading">
-          <span className="public-eyebrow">{text.landingFeaturesTitle}</span>
-          <h2>{text.landingTitle}</h2>
+          <h2>{text.landingFeaturesTitle}</h2>
         </div>
 
         <div className="feature-grid">

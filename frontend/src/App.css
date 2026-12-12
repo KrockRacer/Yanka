@@ -266,10 +266,25 @@ button:disabled { cursor: not-allowed; }
 .sidebar-label {
   margin: 30px 12px 12px;
   color: var(--muted);
-  font-size: 11px;
   font-weight: 650;
-  letter-spacing: .7px;
+  font-size: 13px;
+  line-height: 1.4;
 }
+
+.sidebar-label a, .sidebar-label button {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+.sidebar-label a:hover, .sidebar-label button:hover { color: var(--ink); }
+.sidebar-label span:not(:empty), .sidebar-label button {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.sidebar-label button { border: 0; background: none; padding: 0; text-align: left; }
 
 .chat-history {
   display: flex;

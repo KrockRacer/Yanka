@@ -12,6 +12,7 @@ import {
   PenLine,
 } from 'lucide-react'
 import { useSettings } from '../contexts/SettingsContext'
+import { serviceFeatures } from '../firebase'
 import { getPageText } from '../i18n.pages'
 
 const BLOCK_ICONS = [
@@ -31,6 +32,13 @@ const IMAGE_SIZES = '(max-width: 900px) calc(100vw - 40px), 486px'
 export default function AboutPage() {
   const { settings } = useSettings()
   const text = getPageText(settings.language)
+  const sources = text.aboutSources
+  const sourceStatus = serviceFeatures
+    ? [
+        serviceFeatures.knowledge_enabled ? sources.wikiOn : sources.wikiOff,
+        serviceFeatures.language_rules_enabled ? sources.rulesOn : sources.rulesOff,
+      ].join(' ')
+    : sources.unknown
   const pageRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -127,6 +135,7 @@ export default function AboutPage() {
                     )
                   })}
                 </ul>
+                {index === 0 && <p className="about-sources">{sourceStatus}</p>}
               </div>
             </article>
           )

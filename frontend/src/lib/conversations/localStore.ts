@@ -25,7 +25,7 @@ export function clearLegacyArchive() {
   localStorage.removeItem(LEGACY_KEY)
 }
 
-type Session = { owner: string | null, chats: Conversation[], remember: boolean }
+type Session = { owner: string | null, chats: Conversation[], remember: boolean, deferredFor?: string }
 function emptySession(): Session {
   return { owner: null, chats: [], remember: false }
 }
@@ -34,7 +34,10 @@ function restore(): Session {
   try {
     const raw = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null')
     if (raw?.remember === true && (raw.owner === null || typeof raw.owner === 'string')) {
-      return { owner: raw.owner, chats: normalize(raw.chats), remember: true }
+      return {
+        owner: raw.owner, chats: normalize(raw.chats), remember: true,
+        deferredFor: typeof raw.deferredFor === 'string' ? raw.deferredFor : undefined,
+      }
     }
   } catch {
     // No disk access is required for a private session.
@@ -51,7 +54,25 @@ export function setRememberGuestChats(enabled: boolean) {
   session.remember = enabled
 }
 
+export function shouldOfferMigration(uid: string) {
+  return hasLocalConversations() && session.deferredFor !== uid
+}
+
+export function deferMigration(uid: string) {
+  if (session.owner !== 'account:' + uid) return
+  session.deferredFor = uid
+  if (session.remember) {
+    try {
+      setRememberGuestChats(true)
+    } catch {
+      // The dismissal still applies in memory if the tab store is full.
+    }
+  }
+}
+
 function persist(chats: Conversation[]) {
+  // Any new chat or edit makes this a new offer, even for the same account.
+  delete session.deferredFor
   session.chats = chats
   if (session.remember) setRememberGuestChats(true)
 }
@@ -112,13 +133,14 @@ export async function transferSelected(
   destination: ConversationStore,
   ids: ReadonlySet<string>,
   legacy: boolean,
+  accountUid?: string,
 ) {
   const start = session
   const pending = transfers.get(destination) ?? new Map<string, Conversation>()
   transfers.set(destination, pending)
   const source = legacy ? readLegacyArchive() : readLocalConversations()
   for (const chat of source) {
-    if (!ids.has(chat.id) || start !== session) continue
+    if (!ids.has(chat.id) || start !== session || (!legacy && !start.chats.includes(chat))) continue
     // Never let an imported path replace an existing cloud conversation.
     const key = JSON.stringify([legacy, chat.id, chat.updatedAt, chat.messages.length])
     const copy = pending.get(key) ?? {
@@ -127,7 +149,17 @@ export async function transferSelected(
     }
     pending.set(key, copy)
     await destination.save(copy)
-    if (!legacy && start === session) await localConversationStore.remove(chat.id)
+    if (!legacy && start === session && session.chats.includes(chat)) {
+      await localConversationStore.remove(chat.id)
+    }
     pending.delete(key)
+  }
+  if (!legacy && accountUid && ids.size && start === session) {
+    // Defer only the unselected part of this offer. Leave new edits and
+    // interrupted transfers eligible for the next automatic prompt.
+    const offered = new Set(source)
+    if (session.chats.every(chat => offered.has(chat) && !ids.has(chat.id))) {
+      deferMigration(accountUid)
+    }
   }
 }

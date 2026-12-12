@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -11,7 +12,7 @@ from app.api.routes.account import reconcile_deletions
 from app.api.routes.account import router as account_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.chat import sse_event
-from app.core.auth import ChatLimitError, get_limit_store
+from app.core.auth import ChatLimitError, get_limit_store, is_chat_paused
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,34 @@ async def health() -> dict[str, str]:
         "status": "ok",
         "environment": settings.app_env,
     }
+
+
+@app.get("/api/v1/ready", tags=["system"])
+def ready() -> JSONResponse:
+    """Local chat prerequisites only. Never call Firebase or the paid model here."""
+    issues = []
+    if not settings.firebase_project_id.strip():
+        issues.append("firebase_project_missing")
+    if not settings.gemini_api_key.strip():
+        issues.append("model_key_missing")
+    if not settings.gemini_model.strip():
+        issues.append("model_missing")
+    if is_chat_paused():
+        issues.append("service_paused")
+    if not settings.rate_limit_salt.strip():
+        issues.append("limit_salt_missing")
+    else:
+        try:
+            available = get_limit_store().check_ready()
+        except (sqlite3.Error, OSError, RuntimeError, ValueError):
+            available = False
+        if not available:
+            issues.append("limit_store_unavailable")
+    return JSONResponse(
+        status_code=503 if issues else 200,
+        content={"status": "not_ready" if issues else "ready", "issues": issues},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 app.include_router(chat_router, prefix="/api/v1")

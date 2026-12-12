@@ -13,7 +13,7 @@ import Zorka from './Zorka'
 import { useAuth } from '../contexts/AuthContext'
 import { useChats } from '../contexts/ChatsContext'
 import { useSettings } from '../contexts/SettingsContext'
-import { getUiText } from '../i18n'
+import { getUiText, storageText } from '../i18n'
 import { chatStatus } from '../lib/chatStatus'
 import { getPageText } from '../i18n.pages'
 
@@ -33,7 +33,7 @@ export default function Sidebar({
   onToggle,
 }: Props) {
   const { user, displayName, signOutUser } = useAuth()
-  const { conversations, removeConversation } = useChats()
+  const { conversations, removeConversation, saves, loading, error, refresh } = useChats()
   const { settings } = useSettings()
   const navigate = useNavigate()
   const location = useLocation()
@@ -41,6 +41,12 @@ export default function Sidebar({
   const pageText = getPageText(settings.language)
   const initial = (displayName || user?.email || 'Я').slice(0, 1).toUpperCase()
   const signedInUser = user && !user.isAnonymous ? user : null
+
+  const storage = storageText[settings.language]
+  const states = new Set(saves.values())
+  const chatSync = states.has('failed') ? storage.failedChats
+    : states.has('saving') ? storage.savingChats
+      : loading ? storage.loadingChats : ''
 
   function go(path: string) {
     onNavigate()
@@ -99,7 +105,15 @@ export default function Sidebar({
         <Plus size={18} strokeWidth={1.8} aria-hidden="true" /> {text.newChat}
       </button>
 
-      <div className="sidebar-label">{text.chats}</div>
+      <div className="sidebar-label">
+        <Link to="/settings/chat" onClick={onNavigate} title={storage.manage}>
+          {signedInUser ? storage.account : storage.device}
+        </Link>
+        <span role="status">{chatSync}</span>
+        {error && !loading && (
+          <button type="button" onClick={() => void refresh()}>{storage.chatError} · {text.retry}</button>
+        )}
+      </div>
 
       <div className="chat-history">
         {conversations.map((chat) => (
@@ -140,7 +154,7 @@ export default function Sidebar({
           onClick={onNavigate}
         >
           <span className="settings-nav-icon" aria-hidden="true"><History size={18} strokeWidth={1.8} /></span>
-          <span>{pageText.navHistory}</span>
+          <span>{signedInUser ? pageText.navHistory : storage.signIn}</span>
         </Link>
         <Link
           className={`settings-nav ${location.pathname.startsWith('/settings') ? 'active' : ''}`}

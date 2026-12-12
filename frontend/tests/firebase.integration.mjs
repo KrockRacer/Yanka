@@ -5,7 +5,7 @@ import {
   connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAnonymously,
   signInWithEmailAndPassword, signOut,
 } from 'firebase/auth'
-import { connectFirestoreEmulator, doc, getDoc, setDoc } from 'firebase/firestore'
+import { connectFirestoreEmulator, doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
 import { createServer } from 'vite'
 import { configuredFirestore, verifyTarget } from '../src/lib/firebaseTarget.ts'
 import { readFileSync } from 'node:fs'
@@ -151,22 +151,44 @@ test('Firebase emulators: login, ownership, legacy data, and retriable deletion'
 
   await signOut(other.auth)
   await createUserWithEmailAndPassword(other.auth, `other-${crypto.randomUUID()}@example.test`, password)
-  for (const path of [chat, message]) {
-    await assert.rejects(getDoc(doc(other.db, path)), { code: 'permission-denied' })
-    await assert.rejects(setDoc(doc(other.db, path), (await getDoc(doc(owner.db, path))).data()),
-      { code: 'permission-denied' })
+  const pending = other.auth.currentUser
+  const { normalizeSettings } = await vite.ssrLoadModule('/src/lib/settings.ts')
+  const preferences = normalizeSettings({ language: 'ru' })
+  const child = (await getDoc(doc(owner.db, message))).data()
+  for (const [self, stranger] of [[owner, other], [other, owner]]) {
+    const base = `users/${self.auth.currentUser.uid}`
+    const prefs = `${base}/preferences/settings`
+    const parentPath = `${base}/conversations/owned`
+    const childPath = `${parentPath}/messages/message1`
+    // A message creation needs a valid parent revision in the same commit.
+    const saveChat = (db) => {
+      const batch = writeBatch(db)
+      batch.set(doc(db, parentPath), migrated)
+      batch.set(doc(db, childPath), child)
+      return batch.commit()
+    }
+    await assert.rejects(saveChat(stranger.db), { code: 'permission-denied' })
+    await saveChat(self.db)
+    await setDoc(doc(self.db, prefs), preferences)
+    for (const [path, expected] of [[prefs, preferences], [parentPath, migrated], [childPath, child]]) {
+      assert.deepEqual((await getDoc(doc(self.db, path))).data(), expected)
+      await assert.rejects(getDoc(doc(stranger.db, path)), { code: 'permission-denied' })
+    }
+    const next = { ...migrated, title: 'Updated', revision: migrated.revision + 1 }
+    for (const [path, data] of [[prefs, preferences], [parentPath, next]]) {
+      await assert.rejects(setDoc(doc(stranger.db, path), data), { code: 'permission-denied' })
+      await setDoc(doc(self.db, path), data)
+    }
   }
 
-  const pending = other.auth.currentUser
   const ownChat = doc(other.db, `users/${pending.uid}/conversations/owned`)
-  await setDoc(ownChat, migrated)
   const mark = await fetch(`${admin}/accountDeletions/${pending.uid}`, {
     method: 'PATCH', headers,
     body: JSON.stringify({ fields: { completed: { booleanValue: false } } }),
   })
   assert.equal(mark.status, 200)
   await assert.rejects(getDoc(ownChat), { code: 'permission-denied' })
-  await assert.rejects(setDoc(ownChat, migrated), { code: 'permission-denied' })
+  await assert.rejects(setDoc(ownChat, { ...migrated, revision: migrated.revision + 2 }), { code: 'permission-denied' })
   const denied = await fetch(`${backend}/chat/stream`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await pending.getIdToken()}`, 'Content-Type': 'application/json' },

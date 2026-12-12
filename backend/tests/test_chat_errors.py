@@ -1,5 +1,6 @@
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import app.api.routes.chat as chat_module
 import pytest
@@ -10,6 +11,7 @@ from app.providers.errors import (
     LLM_UNAVAILABLE,
     MODEL_UNAVAILABLE,
     PROVIDER_AUTH_ERROR,
+    PROVIDER_REQUEST_ERROR,
     QUOTA_EXCEEDED,
     LLMError,
     message_for,
@@ -118,10 +120,12 @@ class FakeModels:
 
 def install_fake_client(monkeypatch, models: FakeModels) -> None:
     fake_client = SimpleNamespace(aio=SimpleNamespace(models=models))
-    monkeypatch.setattr(
-        "app.providers.gemini.genai.Client",
-        lambda api_key: fake_client,
-    )
+
+    def client_factory(*, api_key, http_options):
+        assert http_options.retry_options.attempts == 1
+        return fake_client
+
+    monkeypatch.setattr("app.providers.gemini.genai.Client", client_factory)
 
 
 def make_llm(
@@ -213,24 +217,24 @@ def test_quota_exceeded_on_both_models() -> None:
 def test_model_not_found_falls_back_to_secondary_model() -> None:
     primary = FakeProvider(
         "primary",
-        error=LLMError(MODEL_UNAVAILABLE, transient=True),
+        error=LLMError(MODEL_UNAVAILABLE),
     )
     fallback = FakeProvider("fallback", chunks=("fallback answer",))
     llm = make_llm(primary, fallback)
 
     assert collect(llm.stream("ping")) == ["fallback answer"]
-    assert primary.calls == 2
+    assert primary.calls == 1
     assert fallback.calls == 1
 
 
 def test_model_not_found_on_both_models_reports_model_unavailable() -> None:
     primary = FakeProvider(
         "primary",
-        error=LLMError(MODEL_UNAVAILABLE, transient=True),
+        error=LLMError(MODEL_UNAVAILABLE),
     )
     fallback = FakeProvider(
         "fallback",
-        error=LLMError(MODEL_UNAVAILABLE, transient=True),
+        error=LLMError(MODEL_UNAVAILABLE),
     )
     llm = make_llm(primary, fallback)
 
@@ -238,7 +242,7 @@ def test_model_not_found_on_both_models_reports_model_unavailable() -> None:
         collect(llm.stream("ping"))
 
     assert info.value.code == MODEL_UNAVAILABLE
-    assert primary.calls == 2
+    assert primary.calls == 1
     assert fallback.calls == 1
 
 
@@ -329,9 +333,11 @@ def test_provider_retries_without_thinking_level(monkeypatch) -> None:
         ]
     )
     install_fake_client(monkeypatch, models)
-    provider = GeminiProvider("gemini-test")
+    hook = AsyncMock()
+    provider = GeminiProvider("gemini-test", hook)
 
     assert collect(provider.stream("ping")) == ["Привет"]
+    assert hook.await_count == 2
     assert len(models.calls) == 2
     assert models.calls[0]["config"].thinking_config is not None
     assert models.calls[1]["config"].thinking_config is None
@@ -348,7 +354,8 @@ def test_provider_does_not_retry_other_400_errors(monkeypatch) -> None:
     with pytest.raises(LLMError) as info:
         collect(provider.stream("ping"))
 
-    assert info.value.code == PROVIDER_AUTH_ERROR
+    assert info.value.code == PROVIDER_REQUEST_ERROR
+    assert info.value.http_status == 502
     assert len(models.calls) == 1
 
 
@@ -374,7 +381,7 @@ def test_provider_maps_http_errors(monkeypatch) -> None:
         assert info.value.code == expected
 
         if expected == MODEL_UNAVAILABLE:
-            assert info.value.transient
+            assert not info.value.transient
             assert not info.value.breaker_failure
 
 
@@ -618,3 +625,37 @@ def test_blank_message_is_rejected(monkeypatch) -> None:
     for path in ("/api/v1/chat", "/api/v1/chat/stream"):
         response = client.post(path, json={"message": "   "})
         assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "attempts"),
+    [
+        (400, PROVIDER_REQUEST_ERROR, ["primary"]),
+        (401, PROVIDER_AUTH_ERROR, ["primary"]),
+        (403, PROVIDER_AUTH_ERROR, ["primary"]),
+        (404, MODEL_UNAVAILABLE, ["primary", "fallback"]),
+        (429, QUOTA_EXCEEDED, ["primary", "primary", "fallback"]),
+        (503, LLM_UNAVAILABLE, ["primary", "primary", "fallback"]),
+    ],
+)
+def test_provider_budget_counts_attempts(monkeypatch, status, code, attempts) -> None:
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    models = FakeModels([
+        errors.APIError(status, {"error": {"message": "private provider detail"}})
+        for _ in attempts
+    ])
+    install_fake_client(monkeypatch, models)
+    llm = make_llm(GeminiProvider("primary"), GeminiProvider("fallback"))
+    hook = AsyncMock()
+    llm.set_provider_call_hook(hook)
+    with pytest.raises(LLMError) as info:
+        collect(llm.stream("ping"))
+    assert info.value.code == code
+    assert "private" not in info.value.message
+    assert [call["model"] for call in models.calls] == attempts
+    assert hook.await_count == len(attempts)
+
+
+def test_api_key_rejected_with_400_is_an_auth_error() -> None:
+    exc = errors.APIError(400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}})
+    assert GeminiProvider._llm_error(exc).code == PROVIDER_AUTH_ERROR

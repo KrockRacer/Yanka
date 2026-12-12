@@ -31,7 +31,7 @@ import {
   type AppSettings,
   type PresetAccentColor,
 } from '../lib/settings'
-import { getUiText } from '../i18n'
+import { getUiText, storageText } from '../i18n'
 import { getPageText } from '../i18n.pages'
 
 const THEMES = ['system', 'light', 'dark'] as const
@@ -489,7 +489,9 @@ export function SettingsAppearance() {
 }
 
 export function SettingsChat() {
-  const { settings, updateSettings } = useSettings()
+  const { settings, updateSettings, settingsSync, localError, retrySettings } = useSettings()
+  const storage = storageText[settings.language]
+  const syncError = settingsSync === 'readError' || settingsSync === 'writeError'
   const t = getUiText(settings.language)
   const [resetOpen, setResetOpen] = useState(false)
   const resetDialogRef = useRef<HTMLDialogElement>(null)
@@ -589,7 +591,17 @@ export function SettingsChat() {
               <div>
                 <h3 id="pref-data-title">{t.dataSection}</h3>
                 <p>{t.resetDescription}</p>
-                <p className="pref-note">{t.local}</p>
+                <div className="settings-sync" role="status" aria-atomic="true">
+                  {settingsSync === 'local'
+                    ? !localError && <p className="pref-note">{t.local}</p>
+                    : <p className="pref-note">{storage[settingsSync]}</p>}
+                  {localError && <p className="pref-note">{storage.localError}</p>}
+                </div>
+                {(syncError || localError) && (
+                  <button type="button" className="button-secondary" onClick={retrySettings}>
+                    {t.retry}
+                  </button>
+                )}
               </div>
               <button
                 type="button"

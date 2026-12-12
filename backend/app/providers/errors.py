@@ -1,6 +1,7 @@
 MODEL_UNAVAILABLE = "model_unavailable"
 QUOTA_EXCEEDED = "quota_exceeded"
 LLM_UNAVAILABLE = "llm_unavailable"
+PROVIDER_REQUEST_ERROR = "provider_request_error"
 PROVIDER_AUTH_ERROR = "provider_auth_error"
 LLM_TIMEOUT = "llm_timeout"
 DAILY_CAPACITY_REACHED = "daily_capacity_reached"
@@ -9,6 +10,7 @@ _MESSAGES = {
     MODEL_UNAVAILABLE: "Модель недоступна. Попробуй ещё раз.",
     QUOTA_EXCEEDED: "Лимит запросов временно исчерпан. Попробуй через минуту.",
     LLM_UNAVAILABLE: "Не удалось получить ответ. Попробуй ещё раз.",
+    PROVIDER_REQUEST_ERROR: "Не удалось обработать запрос. Попробуй переформулировать вопрос.",
     PROVIDER_AUTH_ERROR: "Сервис временно недоступен. Попробуй позже.",
     LLM_TIMEOUT: "Ответ формируется дольше обычного. Попробуй ещё раз.",
     DAILY_CAPACITY_REACHED: "Дневной лимит сервиса исчерпан. Попробуй позже.",
@@ -18,6 +20,7 @@ _HTTP_STATUS = {
     MODEL_UNAVAILABLE: 503,
     QUOTA_EXCEEDED: 429,
     LLM_UNAVAILABLE: 503,
+    PROVIDER_REQUEST_ERROR: 502,
     PROVIDER_AUTH_ERROR: 503,
     LLM_TIMEOUT: 504,
     DAILY_CAPACITY_REACHED: 503,

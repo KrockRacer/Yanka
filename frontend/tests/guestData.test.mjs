@@ -68,11 +68,15 @@ test('only selected chats move and a failed save keeps the source', async () => 
   } }
   await page.transferSelected(store, new Set(), false)
   assert.equal(copies.length, 0)
-  await assert.rejects(page.transferSelected(store, new Set(['one', 'two']), false), /offline/)
+  await assert.rejects(page.transferSelected(store, new Set(['one', 'two']), false, 'owner'), /offline/)
+  assert.equal(page.shouldOfferMigration('owner'), true)
   assert.equal(copies.length, 1)
   assert.notEqual(copies[0].id, 'one')
   assert.notEqual(copies[0].messages[0].id, 'm')
   assert.deepEqual(page.readLocalConversations().map(c => c.title), ['two', 'three'])
+  await page.transferSelected(store, new Set(['three']), false, 'owner')
+  assert.deepEqual(page.readLocalConversations().map(c => c.title), ['two'])
+  assert.equal(page.shouldOfferMigration('owner'), false)
   page.bindGuestSession(null)
   assert.equal(page.hasLocalConversations(), false)
 })
@@ -122,4 +126,50 @@ test('interrupted imports reuse the same target chat and message IDs on retry', 
   await transfer()
   assert.deepEqual(attempts[0], attempts[1])
   assert.equal(page.hasLocalConversations(), false)
+})
+
+
+test('deferral applies to this tab and batch only and allows manual transfer', async () => {
+  const tab = storage()
+  globalThis.sessionStorage = tab
+  const page = await newPage()
+  const owner = { uid: 'owner', isAnonymous: false }
+  page.bindGuestSession({ uid: 'guest', isAnonymous: true })
+  page.setRememberGuestChats(true)
+  await page.localConversationStore.save(chat('first'))
+  page.bindGuestSession(owner)
+  assert.equal(page.shouldOfferMigration(owner.uid), true)
+  page.deferMigration(owner.uid)
+  const reload = await newPage()
+  assert.equal(reload.shouldOfferMigration(owner.uid), false)
+  globalThis.sessionStorage = storage()
+  const adjacent = await newPage()
+  adjacent.setRememberGuestChats(true)
+  await adjacent.localConversationStore.save(chat('adjacent'))
+  const adjacentTab = sessionStorage
+  globalThis.sessionStorage = tab
+  const copies = []
+  await reload.transferSelected({ save: async copy => copies.push(copy) }, new Set(['first']), false)
+  assert.equal(copies.length, 1)
+  assert.equal(reload.hasLocalConversations(), false)
+  reload.bindGuestSession(null)
+  reload.bindGuestSession({ uid: 'next', isAnonymous: true })
+  await reload.localConversationStore.save(chat('second'))
+  reload.bindGuestSession(owner)
+  assert.equal(reload.shouldOfferMigration(owner.uid), true)
+  globalThis.sessionStorage = adjacentTab
+  assert.deepEqual((await newPage()).readLocalConversations(), [chat('adjacent')])
+})
+
+test('a guest edit during transfer survives and triggers a new offer', async () => {
+  globalThis.sessionStorage = storage()
+  const page = await newPage()
+  await page.localConversationStore.save(chat('original'))
+  page.bindGuestSession({ uid: 'owner', isAnonymous: false })
+  page.deferMigration('owner')
+  const updated = { ...chat('original'), updatedAt: 3 }
+  const store = { save: async () => page.localConversationStore.save(updated) }
+  await page.transferSelected(store, new Set(['original']), false, 'owner')
+  assert.deepEqual(page.readLocalConversations(), [updated])
+  assert.equal(page.shouldOfferMigration('owner'), true)
 })
